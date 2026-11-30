@@ -26,9 +26,15 @@ def to_day(timestamps: pd.Series, base_date: pd.Timestamp) -> pd.Series:
     return (ts - base_date).dt.days.astype("int64")
 
 
+# Generator typologies that are legitimate behaviour (harder data, data spec section 12); their episodes are
+# written as alerts with is_sar false, so they are dropped here and their transfers stay normal ones
+LEGIT_TYPOLOGIES = {"pass_through"}
+
+
 def load_alert_accounts(run_dir: Path) -> pd.DataFrame:
-    """Alert members: alert_id, alert_type, acct_id."""
+    """Alert members of laundering typologies: alert_id, alert_type, acct_id."""
     df = pd.read_csv(Path(run_dir) / "alert_accounts.csv", usecols=["alert_id", "alert_type", "acct_id"])
+    df = df[~df.alert_type.isin(LEGIT_TYPOLOGIES)]
     return df.astype({"alert_id": "int64", "acct_id": "int64"})
 
 
@@ -36,6 +42,7 @@ def load_alert_transactions(run_dir: Path, base_date: pd.Timestamp) -> pd.DataFr
     """Illicit transactions: alert_id, alert_type, tran_id, orig_acct, bene_acct, base_amt, day."""
     cols = ["alert_id", "alert_type", "tran_id", "orig_acct", "bene_acct", "base_amt", "tran_timestamp"]
     df = pd.read_csv(Path(run_dir) / "alert_transactions.csv", usecols=cols)
+    df = df[~df.alert_type.isin(LEGIT_TYPOLOGIES)].copy()
     df["day"] = to_day(df.pop("tran_timestamp"), base_date)
     return df
 

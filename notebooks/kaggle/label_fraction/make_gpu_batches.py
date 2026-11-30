@@ -31,6 +31,8 @@ BATCHES = [
     [(TGN, "tgn_features.yaml", 0.1), (STAGT, "stagt.yaml", 0.1)],
     # Batches 2 and 3 ran two STA-GT seeds on one GPU and seed 0 ran out of memory; 0.1 seed 0 in case batch 4 does too
     [(STAGT, "stagt.yaml", 0.01, [0]), (STAGT, "stagt.yaml", 0.05, [0]), (STAGT, "stagt.yaml", 0.1, [0])],
+    # 25% of cases for the role-transition step alone (~3.4 h), to fit the quota left after the confirmation draws
+    [(TGN, "tgn_transition.yaml", 0.25)],
 ]
 # Confirmation draws: about 6.2 and 3 session hours (measured on batches 1-5); b is short so it fits a nearly
 # spent weekly quota

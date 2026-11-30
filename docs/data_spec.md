@@ -198,7 +198,7 @@ The draws match the main dataset in size, typology mix and shortcut level, so th
 2. **Sources, exits and one-sided hubs of cases**: negatives in the main results, because a bank does not know which accounts belong to a case. They take about 30% of daily alerts, so results without them are reported alongside.
 3. **Regular-population threshold**: at least 20 transfers up to the scoring day, because over all accounts activity alone separates mules (section 9, item 1). All-account results are reported alongside.
 4. **Cycle initiators** (40 accounts that send before they receive): kept as mules, because they receive and forward within the case as the agreed definition requires; reported separately, since they cannot be caught before forwarding.
-5. **More realistic data** is left for the evaluation phase: a harder version with noisy normal behaviour (occasional new counterparties), legitimate pass-through accounts, mules with variable forwarding and amounts, and mules reused across cases over several weeks.
+5. **More realistic data** is left for the evaluation phase (levels in section 12): a harder version with noisy normal behaviour (occasional new counterparties), legitimate pass-through accounts, mules with variable forwarding and amounts, and mules reused across cases over several weeks.
 
 ## 11. Reproduce
 
@@ -222,3 +222,31 @@ python -m earlymule.evaluation.summarize_runs  # mean and sd over seeds
 ```
 
 Related records: `reports/ground_truth_check.md`, `reports/column_classification.md`, `AMLSim/EARLYMULE-TG.md`.
+
+## 12. Harder data (draft, fixed before generation)
+
+**Summary.** Decision 5 turned into two pre-registered levels, moderate and hard, one AMLSim run each (protocol section 12). Each level weakens the four simulator shortcuts of section 9 (items 3 and 4) and the blind spot of the error analysis (mules paid by a partner they already knew). All other settings stay as for `80K-earlymule-mule`. The numbers below are frozen at a tag before either level is generated. A level is regenerated only if its measured value misses the target (check table below), and that happens before any model is trained on it. Status: draft until the advisor's reply on the harder data; her answer may change the levels, not the procedure.
+
+**Unchanged.** Population size and blocks, the 24,000 normal models, the seven case typologies and their counts, the 720-day horizon, the 60/15/25 time split, the regular-account threshold, the alert budget and cooldown, the label (section 4) and the ground-truth columns (section 5).
+
+| Change | What it fixes | Main dataset (measured) | Moderate | Hard |
+|---|---|---|---|---|
+| 1. One-off transfers of normal accounts to accounts never paid before, on random days (Poisson per account), amount uniform 100–1,000 | New-partner features separate mules because normal behaviour has fixed partners (section 9, item 3) | 17.4% of regular accounts meet a new partner in a 7-day window | Rate 0.5 a week: at least 39% of regular account-weeks gain a new partner from this change alone | Rate 1.5 a week: at least 78% |
+| 2. Legitimate pass-through accounts: a new normal model where 3–8 senders pay one account, which sends 70–95% on to 1–3 receivers within 0–2 days, repeated every 7–30 days; never labelled | Forwarding most of the inflow within days is unique to mules | 0 such accounts | 1,000 accounts (about the number of mules) | 2,500 accounts |
+| 3a. Forwarded share drawn per mule (margin of `LayeredMuleTypology`) | Mules forward exactly 90% (section 9, item 4) | 99.7% of mules forward 89–91% | Margin uniform 5–40%: forward 60–95% | Margin uniform 5–70%: forward 30–95% |
+| 3b. Source amounts in the normal range | Illicit amounts are smaller than normal ones (median 156 against 550) | 100–200 per source transfer | 100–1,000 | 100–1,000 |
+| 4a. Grooming: 1–3 normal-looking transfers from one of the case's sources to the mule in the 30 days before onset | Mules paid by a known partner are the blind spot (39% and 52% caught, against 90%) | 14% of counted mules on G1–G3 (69 of 491) have a known upstream partner, by chance | 40% of mules | 80% of mules |
+| 4b. Reuse: a mule joins a second case 7–30 days after its first case completes | One case per mule (section 9, item 6) | 0% | 10% of mules | 25% of mules |
+
+Dwell (0–2 days per transfer) is not changed: longer waits would give a model more days before forwarding and make the task easier, not harder.
+
+**Label for reused mules.** A mule is positive during each of its cases (onset to completion) and unlabelled between them, as after completion today. Detection before forwarding is counted per (mule, case); a mule alerted in its first case is still in cooldown if its second case starts within 30 days, and that is reported, not corrected. Code that assumes one case per mule (`earlymule.data.label_fraction`, the ground truth builder) is changed before generation and tested on a small run.
+
+**Checks after generation, before any model** (`ground_truth_audit`, `shortcut_audit`, and a new script for the targets):
+- Each target of the table, measured on the generated data, within 20% (relative) of its level's value.
+- The single-feature shortcut table of `reports/post_run_eda.md` (finding 7) and the best single-feature ROC-AUC on regular accounts, for both levels next to the main dataset; the new-partner gap and the forwarded-share gap must shrink from main to moderate to hard.
+- No missing milestone, as for the draws (section 7).
+
+**Implementation.** First in AMLSim: changes 1 and 2 in the generator and as a new normal model, 3a and 3b in `alertPatterns.csv` and `LayeredMuleTypology`, 4a and 4b in the generator, each marked `EarlyMule-TG:` and logged in `AMLSim/EARLYMULE-TG.md`. Timebox: 5 sessions. If it overruns, the changes are applied by a Python injector on the AMLSim output instead. That breaks the balance log, so the transfer-time task does not run on these data, and the thesis says so.
+
+**Runs.** The core model set with three seeds on each level; 5% and 25% of labelled cases on the moderate level. All comparisons on these data are descriptive (protocol section 12, item 7).

@@ -231,12 +231,14 @@ Related records: `reports/ground_truth_check.md`, `reports/column_classification
 
 | Change | What it fixes | Main dataset (measured) | Moderate | Hard |
 |---|---|---|---|---|
-| 1. One-off transfers of normal accounts to accounts never paid before, on random days (Poisson per account), amount uniform 100–1,000 | New-partner features separate mules because normal behaviour has fixed partners (section 9, item 3) | 17.4% of regular accounts meet a new partner in a 7-day window | Rate 0.5 a week: at least 39% of regular account-weeks gain a new partner from this change alone | Rate 1.5 a week: at least 78% |
+| 1. A share of normal transfers goes to an account drawn from all accounts instead of the scheduled partner (`earlymule.new_partner_share` in conf.json); timing, amount and volume stay as scheduled | New-partner features separate mules because normal behaviour has fixed partners (section 9, item 3) | 17.4% of regular account-days have a new partner in the previous 7 days (15.3% on the 10K run) | Share 0.2: 39.8% on the 10K test run | Share 0.7: 79.1% on the 10K test run |
 | 2. Legitimate pass-through accounts: a new normal model where 3–8 senders pay one account, which sends 70–95% on to 1–3 receivers within 0–2 days, repeated every 7–30 days; never labelled | Forwarding most of the inflow within days is unique to mules | 0 such accounts | 1,000 accounts (about the number of mules) | 2,500 accounts |
 | 3a. Forwarded share drawn per mule (margin of `LayeredMuleTypology`) | Mules forward exactly 90% (section 9, item 4) | 99.7% of mules forward 89–91% | Margin uniform 5–40%: forward 60–95% | Margin uniform 5–70%: forward 30–95% |
 | 3b. Source amounts in the normal range | Illicit amounts are smaller than normal ones (median 156 against 550) | 100–200 per source transfer | 100–1,000 | 100–1,000 |
 | 4a. Grooming: 1–3 normal-looking transfers from one of the case's sources to the mule in the 30 days before onset | Mules paid by a known partner are the blind spot (39% and 52% caught, against 90%) | 14% of counted mules on G1–G3 (69 of 491) have a known upstream partner, by chance | 40% of mules | 80% of mules |
 | 4b. Reuse: a mule joins a second case 7–30 days after its first case completes | One case per mule (section 9, item 6) | 0% | 10% of mules | 25% of mules |
+
+The new-partner target is measured as in `reports/post_run_eda.md` finding 7: the share of regular account-days whose previous 7 days include a transfer with a counterparty the account had never transacted with (17.4% on the main dataset). Change 1 redirects existing transfers rather than adding new ones: added one-off transfers at 0.5 or 1.5 a week (the first draft) would also wake the accounts without normal activity and multiply the data several times (2.1 million transfers instead of 0.24 million on the 10K run), and the regular population with it. With the share at 0 the simulator writes the same transfers as before (checked on the 10K run, 2026-11-30).
 
 Dwell (0–2 days per transfer) is not changed: longer waits would give a model more days before forwarding and make the task easier, not harder.
 

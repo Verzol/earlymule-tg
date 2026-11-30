@@ -1,0 +1,36 @@
+"""Tests for the confirmatory family: seed averaging, pooled case bootstrap, p-value and Holm."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from earlymule.evaluation.confirmatory import hierarchical_bootstrap, holm, mule_differences, mule_means, two_sided_p
+
+
+def test_mule_means_and_differences():
+    """A mule caught by two of three seeds counts 2/3; differences need the same mules on both sides."""
+    t = {s: pd.DataFrame({"alert_id": [1, 2], "before_forwarding": [s < 2, True]}, index=[10, 20]) for s in range(3)}
+    m = mule_means(t)
+    assert m.hit.round(3).tolist() == [0.667, 1.0]
+    d = mule_differences(m, m.assign(hit=0.0))
+    assert d["diff"].round(3).tolist() == [0.667, 1.0]
+    with pytest.raises(ValueError):
+        mule_differences(m, m.iloc[:1])
+
+
+def test_pooled_difference_weighs_draws_by_counted_mules():
+    """Pooled point = summed difference over all mules / all mules; a constant difference has no spread."""
+    diffs = {"g1": pd.DataFrame({"alert_id": [1, 1, 2], "diff": [1.0, 1.0, 1.0]}),
+             "g2": pd.DataFrame({"alert_id": [5], "diff": [-1.0]})}
+    point, boot = hierarchical_bootstrap(diffs, 200, 0)
+    assert point == pytest.approx(0.5)
+    same = {"g1": pd.DataFrame({"alert_id": [1, 2], "diff": [0.25, 0.25]})}
+    assert np.allclose(hierarchical_bootstrap(same, 50, 0)[1], 0.25)
+
+
+def test_p_value_and_holm():
+    """Two-sided tail p; Holm multiplies the sorted p-values by m, m-1, ... and keeps them monotone."""
+    assert two_sided_p(np.array([0.1, 0.2, 0.3, -0.1])) == 0.5
+    assert two_sided_p(np.array([0.1, 0.2])) == 0.0
+    assert holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+    assert holm([0.01, 0.04, 0.03], m=5) == pytest.approx([0.05, 0.12, 0.12])

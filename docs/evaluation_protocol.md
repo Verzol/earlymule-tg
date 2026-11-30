@@ -288,6 +288,22 @@ Written before any of these datasets is generated, at the commit tagged `prereg-
 - The family uses the export run (`lightgbm_export --ablation full`, run names `lgbm_abl_full_<draw>`): the same code runs on every draw and needs no GPU quota.
 - Because the local run may be the stronger baseline, it also runs on G1–G3 (`daily_scoring --dataset <draw>`, run names `lightgbm_daily_<draw>`, three seeds), and comparisons 1 and 4 (full labels) are repeated against it as a sensitivity row; comparison 3 (5% of cases) has only the export run. If the verdict differs between the two LightGBM runs, both are reported and the thesis states that the conclusion depends on the baseline's negative sample.
 
+**Confirmatory results on G1–G3 (2026-11-30).** `python -m earlymule.evaluation.confirmatory` (10,000 resamples, bootstrap seed 0). Runs: the role-transition step, GraphSAGE, STA-GT and TGN with features on Kaggle T4 at `ce5dd39`; LightGBM export at `ce5dd39` (G1) and `0e5f0d7` (G2, G3), local LightGBM at `0e5f0d7`; three seeds each. Test, K = 10, detection before forwarding; 491 counted mules (G1 159, G2 151, G3 181). Comparison 5 is not run: the IBM decision is due 2026-12-06. Holm is therefore taken over comparisons 1 to 4, and the bound for a family of 5 is reported next to it; no verdict depends on the difference.
+
+| Comparison | Mules | Pooled difference, points [95% interval] | p | Holm p (family of 5, bound) | Draws positive | Verdict |
+|---|---|---|---|---|---|---|
+| 1. TGN with features − LightGBM | 491 | −1.1 [−3.1, +1.0] | 0.29 | 0.58 (0.87) | 1 of 3 | Not shown |
+| 2. Role-transition step − TGN with features | 491 | +1.4 [−0.1, +2.9] | 0.08 | 0.24 (0.32) | 2 of 3 | Not shown |
+| 3. Role-transition step − LightGBM, 5% of cases | 491 | −3.3 [−6.1, −0.5] | 0.02 | 0.10 (0.12) | 1 of 3 | Not shown |
+| 4. Role-transition step − LightGBM, known upstream partner | 69 | +2.9 [−2.4, +8.5] | 0.33 | 0.58 (0.87) | 2 of 3 | Not shown |
+| Sensitivity 1: TGN with features − local LightGBM | 491 | −0.7 [−2.8, +1.4] | 0.52 | | 2 of 3 | outside the family |
+| Sensitivity 4: role-transition step − local LightGBM, known upstream partner | 69 | +2.4 [−2.8, +8.0] | 0.43 | | 2 of 3 | outside the family |
+
+Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose own interval lies above 0 (per-seed rule of section 6): comparison 1 +1.3 / −4.0 / −0.7, no seed; 2 +3.6 / +2.9 / −1.8, one seed on G1 and one on G2; 3 −2.7 / −11.0 / +2.8, one seed on G1 and two on G3; 4 +13.0 / +2.1 / −4.4, no seed. The two LightGBM runs give the same verdicts.
+- No comparison meets the rule, so none of the four research questions gets a "better" verdict on the confirmation draws. This holds with either LightGBM run.
+- Comparison 3 points the other way: with 5% of the cases labelled, the role-transition step catches fewer mules than LightGBM. The uncorrected interval lies below 0, but Holm's p is 0.10 and the gap comes mostly from G2 (−11.0 points, against −2.7 on G1 and +2.8 on G3), so this is not a result in the other direction either.
+- The role-transition step's lead over TGN with features is small (+1.4 points), and it reverses on G3. Comparison 4 has 69 mules, so its interval is wide.
+
 **Unseen typologies** (descriptive). For each of the five typologies, its training mules are removed from the training rows, not relabelled as negatives, and the model is scored on that typology's test mules. LightGBM runs all five, the role-transition step two (collector to a single exit, cycle), three seeds each, on the main dataset. Expected: little effect, because the share of inflow from new partners leads every typology (AUC 0.94 to 0.98) and each typology has few test mules.
 
 **Unseen typologies, LightGBM (2026-11-28).** Commit `3b20dcd`, Kaggle CPU `verzol/earlymule-lgbm-chk-2` to `-4` (`--leave-out-typology`, every training row of the typology's mules removed, pre-onset rows included). Test, K = 10, share of that typology's eligible mules caught before forwarding, against `lgbm_abl_full` of the same seed; paired case bootstrap over that typology's test cases, 10,000 resamples, no correction (descriptive):

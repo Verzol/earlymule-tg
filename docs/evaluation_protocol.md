@@ -234,7 +234,7 @@ Research plan section 19 (decision 10). Only the training mules of a share of th
 - Leaving the unlabelled mules out of training instead (sensitivity run, `_drop`) changes little: 0.593, 0.738, 0.755, 0.792 at 1 / 5 / 10 / 25%. Against counting them as negatives, the only clear gap is 1% seed 1 (+15.0 [+7.9, +22.6]); at 5% and above no interval excludes 0.
 - **1% with ten draws (2026-11-28).** Because only 2 cases keep their labels at 1%, seeds 3 to 9 were added (commit `3b20dcd`, Kaggle CPU `verzol/earlymule-lgbm-chk-1` and `-2`; same code path as seeds 0 to 2). Over the ten draws LightGBM catches 0.477 ± 0.118 before forwarding (range 0.318 to 0.665, 2 to 8 labelled mules). Seeds 0 to 2 gave 0.541, so the first three draws were on the high side. The two best draws both hold a fan-in/fan-out case and a relay-chain case; the weakest holds the 7-mule cycle case. The 1% row of the table keeps seeds 0 to 2 so that it matches the graph models, which ran only those seeds.
 
-**Graph models** (test, K = 10, mean and range over seeds 0 / 1 / 2; same labelled cases per seed as LightGBM; Kaggle T4, commit `cf346a3`, batches `verzol/earlymule-tgn-lf-1` to `-5`). The 100% column is the full-label run of each model; LightGBM at 25% is the only 25% row so far.
+**Graph models** (test, K = 10, mean and range over seeds 0 / 1 / 2; same labelled cases per seed as LightGBM; Kaggle T4, commit `cf346a3`, batches `verzol/earlymule-tgn-lf-1` to `-5`). The 100% column is the full-label run of each model; 25% is reported below the table for LightGBM and the role-transition step.
 
 | Model | 1% | 5% | 10% | 100% |
 |---|---|---|---|---|
@@ -244,6 +244,7 @@ Research plan section 19 (decision 10). Only the training mules of a share of th
 | STA-GT-inspired | 0.480 (0.243–0.659) | 0.724 (0.659–0.757) | 0.713 (0.688–0.740) | 0.761 |
 
 - No graph model is shown better than LightGBM at the same fraction in any seed (paired case bootstrap, `compare`); most intervals contain 0, and the largest gaps go against the graph models (role-transition step at 1%: −19.2 points on average).
+- **25% of cases, role-transition step (2026-11-30).** Kaggle T4 `verzol/earlymule-tgn-lf-6`, commit `cf346a3`, as the other fractions: 0.776 (0.757–0.798). Against LightGBM at 25% (0.794): −2.3 [−7.1, +2.6], −1.2 [−5.1, +2.8], −1.7 [−6.1, +2.9] points, so no seed separates them. Against its own full-label run: −9.3 [−13.8, −4.8], −6.4 [−11.3, −1.7], −5.8 [−10.6, −1.2]. With a quarter of the cases labelled, LightGBM stays within 1.5 points of full labels while the role-transition step loses 6 to 9.
 - The models that lead with full labels lose the most: from 100% to 5% the role-transition step drops 15.6 points, TGN with features 11.0, LightGBM 6.7 and STA-GT 3.7. At 5% and 10% all four lie within about 3 points of each other, so the gain of the temporal models on the main dataset needs most of the training cases.
 - At 1% the spread between seeds (up to 46 points) is larger than any gap between models. Seed 1 (the cycle-case draw above) is the weakest for LightGBM, TGN with features and STA-GT; the role-transition step is weakest on seed 0 (0.156, against 0.278 on seed 1).
 - STA-GT seed 0 ran out of GPU memory when two STA-GT runs shared one T4 and was rerun alone (batch 5); the notebook now gives STA-GT one run per GPU.

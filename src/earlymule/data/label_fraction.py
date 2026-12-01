@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from earlymule.config import load_paths
+from earlymule.data.ground_truth import mule_table
 
 UNLABELED = ("negative", "drop")
 
@@ -69,8 +70,9 @@ def main() -> None:
     rows = pd.read_parquet(Path(args.export) / "rows_train.parquet", columns=["acct_id", "label"])
     # Ground truth of the export's own dataset (its manifest names it)
     dataset = json.loads((Path(args.export) / "manifest.json").read_text(encoding="utf-8"))["dataset"]
-    gt = pd.read_parquet(load_paths().with_dataset(dataset).dataset_processed / "ground_truth.parquet",
-                         columns=["acct_id", "alert_id", "typology"])
+    gt = pd.read_parquet(load_paths().with_dataset(dataset).dataset_processed / "ground_truth.parquet")
+    # A reused mule (harder data) counts in its first case only, as in the evaluation
+    gt = mule_table(gt).reset_index()[["acct_id", "alert_id", "typology"]]
     cases = train_mule_cases(rows, gt)
     cases.to_csv(args.out, index=False)
     print(f"{len(cases)} training mules in {cases.alert_id.nunique()} cases -> {args.out}")

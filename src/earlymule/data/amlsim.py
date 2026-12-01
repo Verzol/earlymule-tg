@@ -27,8 +27,9 @@ def to_day(timestamps: pd.Series, base_date: pd.Timestamp) -> pd.Series:
 
 
 # Generator typologies that are legitimate behaviour (harder data, data spec section 12); their episodes are
-# written as alerts with is_sar false, so they are dropped here and their transfers stay normal ones
-LEGIT_TYPOLOGIES = {"pass_through"}
+# written as alerts with is_sar false (pass-through episodes, grooming transfers before a case), so they are
+# dropped here and their transfers stay normal ones
+LEGIT_TYPOLOGIES = {"pass_through", "grooming"}
 
 
 def load_alert_accounts(run_dir: Path) -> pd.DataFrame:

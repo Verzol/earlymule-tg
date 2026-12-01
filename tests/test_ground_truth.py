@@ -5,7 +5,7 @@ import pytest
 
 from earlymule.config import load_paths, repo_root
 from earlymule.data import amlsim
-from earlymule.data.ground_truth import build_ground_truth
+from earlymule.data.ground_truth import build_ground_truth, mule_table
 
 
 @pytest.fixture
@@ -126,3 +126,13 @@ def test_self_transfer_cannot_create_an_intermediary():
     members = pd.DataFrame({"alert_id": [1], "acct_id": [10], "is_main": [True]})
     with pytest.raises(ValueError, match="self-transfers"):
         build_ground_truth(accounts, tx, members)
+
+
+def test_mule_table_keeps_first_case_and_last_completion():
+    """A mule in two cases gets one row: first case's alert and onset, completion of its last case."""
+    gt = pd.DataFrame({"alert_id": [1, 2, 3], "acct_id": [10, 10, 11], "is_mule_candidate": [True, True, True],
+                       "onset_day": pd.array([5, 40, 7], dtype="Int64"),
+                       "completion_day": pd.array([12, 55, 9], dtype="Int64"), "typology": ["a", "a", "b"]})
+    m = mule_table(gt)
+    assert m.loc[10, ["alert_id", "onset_day", "completion_day", "n_cases"]].tolist() == [1, 5, 55, 2]
+    assert m.loc[11, "n_cases"] == 1 and len(m) == 2

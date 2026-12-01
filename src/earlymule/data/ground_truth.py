@@ -100,6 +100,19 @@ def build_ground_truth(
     return gt[COLUMNS].sort_values(["alert_id", "acct_id"]).reset_index(drop=True)
 
 
+def mule_table(gt: pd.DataFrame) -> pd.DataFrame:
+    """One row per mule account, indexed by acct_id: its first case, with completion at the end of its last case.
+
+    A mule reused in a second case (harder data, data spec section 12) has one ground-truth row per case. It stays
+    a mule between its cases, so it is positive from its first onset to its last completion; alert_id, typology and
+    the other milestones come from its first case, on which early detection is counted. n_cases counts its cases.
+    """
+    m = gt[gt.is_mule_candidate].sort_values(["onset_day", "alert_id"])
+    first = m.drop_duplicates("acct_id").set_index("acct_id")
+    return first.assign(completion_day=m.groupby("acct_id").completion_day.max().reindex(first.index),
+                        n_cases=m.groupby("acct_id").alert_id.nunique().reindex(first.index))
+
+
 def summarize(gt: pd.DataFrame) -> pd.DataFrame:
     """Account counts by typology and role."""
     return pd.crosstab(gt["typology"], gt["role"], margins=True)

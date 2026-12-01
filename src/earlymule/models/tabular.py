@@ -19,7 +19,7 @@ import yaml
 
 from earlymule.config import Paths, load_paths, repo_root
 from earlymule.data import amlsim
-from earlymule.data.ground_truth import build_ground_truth
+from earlymule.data.ground_truth import build_ground_truth, mule_table
 from earlymule.data.leakage import input_columns
 from earlymule.data.splits import chronological_splits, snapshot_days, snapshot_labels
 from earlymule.evaluation.metrics import evaluate
@@ -47,9 +47,9 @@ def load_inputs(paths: Paths | None = None) -> dict:
     gt = build_ground_truth(amlsim.load_alert_accounts(paths.dataset_dir),
                             amlsim.load_alert_transactions(paths.dataset_dir, base),
                             amlsim.load_alert_members(paths.dataset_tmp_dir))
-    mules = gt[gt.is_mule_candidate].set_index("acct_id")
+    mules = mule_table(gt)  # one row per mule; a reused mule keeps its first case (harder data)
     # Hard negatives: alert members without both illicit directions (sources, exits, one-sided hubs)
-    others = pd.Index(gt.acct_id[~gt.is_mule_candidate].unique())
+    others = pd.Index(gt.acct_id[~gt.is_mule_candidate].unique()).difference(mules.index)
     return {"tx": tx, "accounts": accounts, "mules": mules, "other_members": others,
             "first_day": pair_first_day(tx)}
 

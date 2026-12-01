@@ -242,7 +242,7 @@ The new-partner target is measured as in `reports/post_run_eda.md` finding 7: th
 
 Dwell (0–2 days per transfer) is not changed: longer waits would give a model more days before forwarding and make the task easier, not harder.
 
-**Label for reused mules.** A mule is positive during each of its cases (onset to completion) and unlabelled between them, as after completion today. Detection before forwarding is counted per (mule, case); a mule alerted in its first case is still in cooldown if its second case starts within 30 days, and that is reported, not corrected. Code that assumes one case per mule (`earlymule.data.label_fraction`, the ground truth builder) is changed before generation and tested on a small run.
+**Label for reused mules.** A reused mule has one ground-truth row per case. It stays a mule between its cases, so it is positive from its first onset to its last completion, and early detection is counted on its first case (`earlymule.data.ground_truth.mule_table`, used by `load_inputs` and the label-scarcity case map; on the main dataset it gives the same 942 mules as before). Label scarcity keeps or drops a reused mule with its first case. The transfer-time task's out-of-fold folds need one case per account, so that task does not run on these data.
 
 **Checks after generation, before any model** (`ground_truth_audit`, `shortcut_audit`, and a new script for the targets):
 - Each target of the table, measured on the generated data, within 20% (relative) of its level's value.

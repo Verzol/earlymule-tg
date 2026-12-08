@@ -56,6 +56,9 @@ def load_alert_members(tmp_run_dir: Path) -> pd.DataFrame:
     is kept: the simulator pairs one-to-one layers by it.
     """
     df = pd.read_csv(Path(tmp_run_dir) / "alert_members.csv")
+    # Legitimate alerts also carry layers; keep only laundering ones, as the output loaders do
+    if "reason" in df:
+        df = df[~df.reason.isin(LEGIT_TYPOLOGIES)].reset_index(drop=True)
     out = df[["alertID", "accountID", "isMain"]].rename(
         columns={"alertID": "alert_id", "accountID": "acct_id", "isMain": "is_main"})
     # pandas may read true/false as bool or as strings depending on the file

@@ -11,8 +11,9 @@ features alone, as the control for that comparison.
 account_loss in the config picks the account head's loss on the sampled rows: bce, weighted_bce or focal.
 --label-fraction F with --label-cases CSV keeps the mule labels of a seeded share F of training cases
 (earlymule.data.label_fraction); the other training mules become negatives or, with --unlabeled drop, leave the loss.
+--leave-out-typology T (with --label-cases) drops every training row of the mules of typology T, as in lightgbm_export.
 Run: python -m earlymule.models.tgn --data <export folder> [--config tgn.yaml] [--seed N] [--out DIR] [--max-epochs N]
-     [--lr X] [--label-fraction F --label-cases CSV [--unlabeled negative|drop]]
+     [--lr X] [--label-fraction F --label-cases CSV [--unlabeled negative|drop]] [--leave-out-typology T]
 Writes scores_val.parquet, scores_test.parquet (acct_id, snapshot, score) and run_meta.json to --out
 (default experiments/runs/<run_name>[_<dataset>]/<commit>/seed<N>/).
 """
@@ -35,7 +36,7 @@ from torch_geometric.nn import TGNMemory, TransformerConv
 from torch_geometric.nn.models.tgn import IdentityMessage, LastNeighborLoader, MeanAggregator
 
 from earlymule.config import load_paths
-from earlymule.data.label_fraction import kept_mules, relabel
+from earlymule.data.label_fraction import kept_mules, leave_out, relabel
 from earlymule.experiment_log import git_state, run_dir, set_seed
 from earlymule.models.tabular import load_config
 
@@ -491,7 +492,10 @@ def main() -> None:
     parser.add_argument("--label-fraction", type=float, help="share of training cases that keep their mule labels")
     parser.add_argument("--label-cases", help="case map of the training mules (acct_id, alert_id)")
     parser.add_argument("--unlabeled", default="negative", choices=["negative", "drop"])
+    parser.add_argument("--leave-out-typology", help="drop every training row of the mules of this typology")
     args = parser.parse_args()
+    if (args.label_fraction is not None or args.leave_out_typology) and args.label_cases is None:
+        parser.error("--label-fraction and --leave-out-typology need --label-cases")
     cfg = load_config(args.config)
     cfg["seed"] = cfg["seed"] if args.seed is None else args.seed
     cfg["max_epochs"] = args.max_epochs or cfg["max_epochs"]
@@ -524,6 +528,14 @@ def main() -> None:
                       for d, (n, lab, acct, x) in train_rows.items()}
         cfg |= {"label_fraction": args.label_fraction, "unlabeled": args.unlabeled, "labelled_mules": len(kept)}
         cfg["run_name"] += f"_lf{args.label_fraction:g}" + ("_drop" if args.unlabeled == "drop" else "")
+    if args.leave_out_typology:
+        # Whole accounts leave training, pre-onset rows too (NaN labels are never sampled), so the model never
+        # sees this typology's mules; same rule as lightgbm_export
+        gone = leave_out(pd.read_csv(args.label_cases), args.leave_out_typology)
+        train_rows = {d: (n, np.where(np.isin(acct, gone), np.nan, lab.astype("float64")), acct, x)
+                      for d, (n, lab, acct, x) in train_rows.items()}
+        cfg |= {"left_out_typology": args.leave_out_typology, "left_out_mules": len(gone)}
+        cfg["run_name"] += f"_wo_{args.leave_out_typology}"
     # Resolved before training so run_meta records the number used
     if cfg.get("pos_weight") == "balanced":
         cfg["pos_weight"] = round(balanced_pos_weight(train_rows, cfg["train_negative_rate"]), 3)

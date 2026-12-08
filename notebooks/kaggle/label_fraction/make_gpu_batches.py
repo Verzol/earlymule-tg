@@ -1,6 +1,7 @@
 """Generate the Kaggle GPU notebook folders of the label-scarcity runs of the graph models.
 
-Each batch is a list of stages (module, config, label fraction or None for full labels, optional seeds); the stages of one batch run
+Each batch is a list of stages (module, config, label fraction or None for full labels, optional seeds or None, optional
+extra CLI args such as --unlabeled drop or --leave-out-typology T); the stages of one batch run
 one after another, the seeds of a stage in parallel on the two T4 GPUs. Batches are sized to stay well under the
 12-hour session limit. Each folder gets the GPU template with its own parameter cell and a kernel-metadata.json
 (id verzol/earlymule-tgn-lf-<k>, T4, the 80K export and the case map as inputs).
@@ -33,6 +34,14 @@ BATCHES = [
     [(STAGT, "stagt.yaml", 0.01, [0]), (STAGT, "stagt.yaml", 0.05, [0]), (STAGT, "stagt.yaml", 0.1, [0])],
     # 25% of cases for the role-transition step alone (~3.4 h), to fit the quota left after the confirmation draws
     [(TGN, "tgn_transition.yaml", 0.25)],
+    # Week of 2026-12-07. Unseen typologies for the role-transition step: collector to a single exit and cycle,
+    # every training row of their mules removed (protocol section 12, ~6.8 h)
+    [(TGN, "tgn_transition.yaml", None, None, ["--leave-out-typology", "mule_collect_exit"]),
+     (TGN, "tgn_transition.yaml", None, None, ["--leave-out-typology", "cycle"])],
+    # Rest of the 25% level, and the role-transition step with unlabelled mules left out of the loss (~7.2 h)
+    [(TGN, "tgn_features.yaml", 0.25), (STAGT, "stagt.yaml", 0.25),
+     (TGN, "tgn_transition.yaml", 0.05, None, ["--unlabeled", "drop"])],
+    [(TGN, "tgn_transition.yaml", 0.25, None, ["--unlabeled", "drop"])],
 ]
 # Confirmation draws: about 6.2 and 3 session hours (measured on batches 1-5); b is short so it fits a nearly
 # spent weekly quota

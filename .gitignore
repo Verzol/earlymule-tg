@@ -61,3 +61,6 @@ docs/*.html
 
 # Console logs of local runs; results live in experiments.csv
 experiments/logs/
+
+# Thesis draft (LaTeX, Vietnamese): kept local, never pushed to the public repo
+thesis/

@@ -41,7 +41,11 @@ BATCHES = [
     # Rest of the 25% level, and the role-transition step with unlabelled mules left out of the loss (~7.2 h)
     [(TGN, "tgn_features.yaml", 0.25), (STAGT, "stagt.yaml", 0.25),
      (TGN, "tgn_transition.yaml", 0.05, None, ["--unlabeled", "drop"])],
-    [(TGN, "tgn_transition.yaml", 0.25, None, ["--unlabeled", "drop"])],
+    # Batches 7 and 8 lost three seeds to host RAM (exit -9 with three runs at once); rerun them one per stage (~8 h)
+    [(TGN, "tgn_transition.yaml", 0.25, None, ["--unlabeled", "drop"]),
+     (TGN, "tgn_transition.yaml", None, [0], ["--leave-out-typology", "cycle"]),
+     (TGN, "tgn_transition.yaml", None, [2], ["--leave-out-typology", "cycle"]),
+     (TGN, "tgn_features.yaml", 0.25, [0])],
 ]
 # Confirmation draws: about 6.2 and 3 session hours (measured on batches 1-5); b is short so it fits a nearly
 # spent weekly quota

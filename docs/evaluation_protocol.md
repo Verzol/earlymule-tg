@@ -248,7 +248,10 @@ Research plan section 19 (decision 10). Only the training mules of a share of th
 - The models that lead with full labels lose the most: from 100% to 5% the role-transition step drops 15.6 points, TGN with features 11.0, LightGBM 6.7 and STA-GT 3.7. At 5% and 10% all four lie within about 3 points of each other, so the gain of the temporal models on the main dataset needs most of the training cases.
 - At 1% the spread between seeds (up to 46 points) is larger than any gap between models. Seed 1 (the cycle-case draw above) is the weakest for LightGBM, TGN with features and STA-GT; the role-transition step is weakest on seed 0 (0.156, against 0.278 on seed 1).
 - STA-GT seed 0 ran out of GPU memory when two STA-GT runs shared one T4 and was rerun alone (batch 5); the notebook now gives STA-GT one run per GPU.
-- Still to run on the main dataset: 25% for the graph models and the `_drop` sensitivity at 5% and 25%.
+- **25% of cases, STA-GT and TGN with features (2026-12-10).** Kaggle T4 `verzol/earlymule-tgn-lf-8`, commit `f4cb465`. STA-GT: 0.769 (0.757–0.780); against LightGBM at 25%: −2.3 [−7.2, +2.3], −0.6 [−4.8, +3.5], −4.6 [−8.9, −0.6] points; against its own full-label run: +2.9, +1.2, −1.7, all intervals contain 0. TGN with features, seeds 1 and 2: 0.786 and 0.832; against LightGBM at 25%: 0.0 [−4.6, +4.5] and +1.7 [−2.7, +6.1]; against its own full-label run: −1.7 [−7.1, +3.6] and 0.0. Seed 0 ran out of host memory (exit −9, three runs at once) and is rerun alone in batch 9.
+- At 25% of cases TGN with features and STA-GT stay within 2 points of their full-label runs, as LightGBM does; only the role-transition step still loses 6 to 9 points. Its extra head needs more labelled cases than the other models.
+- **Unlabelled mules left out of the loss, 5% of cases (2026-12-10).** Same batch, `--unlabeled drop`: the mules of unlabelled cases get no training rows instead of counting as negatives. Role-transition step 0.715 (0.671–0.740) against 0.692 with the default: +9.8 [+5.4, +14.7], −2.3 [−6.2, +1.7], −0.6 [−4.7, +3.5] points. Only seed 0 changes, the draw where the default was weakest, so treating unlabelled mules as negatives is not what drives the drop at 5%. The 25% run is in batch 9.
+- Still to run on the main dataset: `_drop` at 25%, TGN with features at 25% seed 0 (batch 9).
 
 ## 12. Confirmation on new simulations (pre-registered 2026-11-24)
 
@@ -326,4 +329,14 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 
 - The expectation holds for four typologies: without any of their training mules LightGBM catches as many of them as with full labels. Over all eligible mules, each left-out run is within 3 points of the full-label run of its seed.
 - Cycle is the exception, against the expectation: about 30 points lower in every seed. It is also the largest group in training (39% of the training mules), and its test mules sit in only 5 cases, so the interval is wide. Why the cycle mules need their own labels is not examined yet; the role-transition runs on cycle (GPU, week of 2026-12-07) will show whether a graph model shares this gap.
+
+**Unseen typologies, role-transition step (2026-12-10).** Kaggle T4 `verzol/earlymule-tgn-lf-7`, commit `f4cb465`, `--leave-out-typology` as for LightGBM. Against the full-label run of the same seed (commit `7bfcfb4`), same test mules and bootstrap:
+
+| Typology left out | Eligible test mules (cases) | Left out, seeds 0 / 1 / 2 | Full labels | Difference, points [95% interval] | All eligible mules, left out / full |
+|---|---|---|---|---|---|
+| Cycle | 24 (5) | – / 13 / – | – / 17 / – | seed 1: −16.7 [−37.0, 0.0] | seed 1: 0.844 / 0.838 |
+| Collect-exit | 42 (42) | 36 / 36 / 36 | 38 / 40 / 40 | −4.8 [−14.3, +4.8], −9.5 [−19.1, −2.4], −9.5 [−19.1, −2.4] | 0.792 / 0.850, 0.803 / 0.838, 0.809 / 0.855 |
+
+- Collect-exit goes against LightGBM: the role-transition step loses 5 to 10 points on these mules (two seeds with the interval below 0), while LightGBM gained 2 to 7. Over all eligible mules it also loses 3.5 to 5.8 points, so removing 71 training mules costs the graph model more than the gap on one typology.
+- Cycle: seeds 0 and 2 ran out of host memory (exit −9) and are rerun alone in batch 9. Seed 1 loses 17 points on cycle mules, about half the LightGBM gap, and nothing overall.
 

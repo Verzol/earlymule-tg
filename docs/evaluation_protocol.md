@@ -248,10 +248,10 @@ Research plan section 19 (decision 10). Only the training mules of a share of th
 - The models that lead with full labels lose the most: from 100% to 5% the role-transition step drops 15.6 points, TGN with features 11.0, LightGBM 6.7 and STA-GT 3.7. At 5% and 10% all four lie within about 3 points of each other, so the gain of the temporal models on the main dataset needs most of the training cases.
 - At 1% the spread between seeds (up to 46 points) is larger than any gap between models. Seed 1 (the cycle-case draw above) is the weakest for LightGBM, TGN with features and STA-GT; the role-transition step is weakest on seed 0 (0.156, against 0.278 on seed 1).
 - STA-GT seed 0 ran out of GPU memory when two STA-GT runs shared one T4 and was rerun alone (batch 5); the notebook now gives STA-GT one run per GPU.
-- **25% of cases, STA-GT and TGN with features (2026-12-10).** Kaggle T4 `verzol/earlymule-tgn-lf-8`, commit `f4cb465`. STA-GT: 0.769 (0.757–0.780); against LightGBM at 25%: −2.3 [−7.2, +2.3], −0.6 [−4.8, +3.5], −4.6 [−8.9, −0.6] points; against its own full-label run: +2.9, +1.2, −1.7, all intervals contain 0. TGN with features, seeds 1 and 2: 0.786 and 0.832; against LightGBM at 25%: 0.0 [−4.6, +4.5] and +1.7 [−2.7, +6.1]; against its own full-label run: −1.7 [−7.1, +3.6] and 0.0. Seed 0 ran out of host memory (exit −9, three runs at once) and is rerun alone in batch 9.
-- At 25% of cases TGN with features and STA-GT stay within 2 points of their full-label runs, as LightGBM does; only the role-transition step still loses 6 to 9 points. Its extra head needs more labelled cases than the other models.
-- **Unlabelled mules left out of the loss, 5% of cases (2026-12-10).** Same batch, `--unlabeled drop`: the mules of unlabelled cases get no training rows instead of counting as negatives. Role-transition step 0.715 (0.671–0.740) against 0.692 with the default: +9.8 [+5.4, +14.7], −2.3 [−6.2, +1.7], −0.6 [−4.7, +3.5] points. Only seed 0 changes, the draw where the default was weakest, so treating unlabelled mules as negatives is not what drives the drop at 5%. The 25% run is in batch 9.
-- Still to run on the main dataset: `_drop` at 25%, TGN with features at 25% seed 0 (batch 9).
+- **25% of cases, STA-GT and TGN with features (2026-12-10).** Kaggle T4 `verzol/earlymule-tgn-lf-8`, commit `f4cb465`. STA-GT: 0.769 (0.757–0.780); against LightGBM at 25%: −2.3 [−7.2, +2.3], −0.6 [−4.8, +3.5], −4.6 [−8.9, −0.6] points; against its own full-label run: +2.9, +1.2, −1.7, all intervals contain 0. TGN with features: 0.798 (0.775–0.832; seed 0 ran out of host memory with three runs at once and was rerun alone in batch 9, `verzol/earlymule-tgn-lf-9`); against LightGBM at 25%: −0.6 [−4.8, +3.3], 0.0 [−4.6, +4.5], +1.7 [−2.7, +6.1]; against its own full-label run: −6.4 [−11.3, −1.7], −1.7 [−7.1, +3.6], 0.0.
+- At 25% of cases STA-GT stays within 2 points of its full-label run, as LightGBM does; TGN with features loses up to 6 points in one seed, and the role-transition step 6 to 9 points in every seed. The models with the most to learn beyond the features need the most labelled cases.
+- **Unlabelled mules left out of the loss, 5% of cases (2026-12-10).** Same batch, `--unlabeled drop`: the mules of unlabelled cases get no training rows instead of counting as negatives. Role-transition step 0.715 (0.671–0.740) against 0.692 with the default: +9.8 [+5.4, +14.7], −2.3 [−6.2, +1.7], −0.6 [−4.7, +3.5] points. Only seed 0 changes, the draw where the default was weakest, so treating unlabelled mules as negatives is not what drives the drop at 5%.
+- **Unlabelled mules left out of the loss, 25% of cases (2026-12-11).** Batch 9: 0.746 (0.711–0.769) against 0.776 with the default: 0.0 [−3.4, +3.1], −6.4 [−11.2, −1.7], −2.9 [−6.5, +0.6] points. Leaving them out does not help at 25% either; the default (unlabelled mules as negatives) stays.
 
 ## 12. Confirmation on new simulations (pre-registered 2026-11-24)
 
@@ -334,9 +334,26 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 
 | Typology left out | Eligible test mules (cases) | Left out, seeds 0 / 1 / 2 | Full labels | Difference, points [95% interval] | All eligible mules, left out / full |
 |---|---|---|---|---|---|
-| Cycle | 24 (5) | – / 13 / – | – / 17 / – | seed 1: −16.7 [−37.0, 0.0] | seed 1: 0.844 / 0.838 |
+| Cycle | 24 (5) | 10 / 13 / 13 | 15 / 17 / 13 | −20.8 [−34.6, −4.5], −16.7 [−37.0, 0.0], 0.0 [−13.6, +10.7] | 0.809 / 0.850, 0.844 / 0.838, 0.815 / 0.855 |
 | Collect-exit | 42 (42) | 36 / 36 / 36 | 38 / 40 / 40 | −4.8 [−14.3, +4.8], −9.5 [−19.1, −2.4], −9.5 [−19.1, −2.4] | 0.792 / 0.850, 0.803 / 0.838, 0.809 / 0.855 |
 
 - Collect-exit goes against LightGBM: the role-transition step loses 5 to 10 points on these mules (two seeds with the interval below 0), while LightGBM gained 2 to 7. Over all eligible mules it also loses 3.5 to 5.8 points, so removing 71 training mules costs the graph model more than the gap on one typology.
-- Cycle: seeds 0 and 2 ran out of host memory (exit −9) and are rerun alone in batch 9. Seed 1 loses 17 points on cycle mules, about half the LightGBM gap, and nothing overall.
+- Cycle (seeds 0 and 2 ran out of host memory in batch 7 and were rerun alone in batch 9): the role-transition step loses 0 to 21 points on cycle mules, about half the LightGBM gap of 29 to 38, with one interval below 0. Both models need cycle labels to catch cycle mules; the graph model needs them less.
+
+**Harder data, first results (2026-12-11, descriptive).** Datasets `80K-harder-moderate` and `80K-harder-hard` (tag `harder-data-10-12-2026`), code `50e9a58`; LightGBM on Kaggle CPU (`verzol/earlymule-lgbm-moderate-1`, `-2`, `lgbm-hard-1`), graph models on Kaggle T4 (`verzol/earlymule-conf-moderate-a`). Test, K = 10, mean (range) over seeds 0 / 1 / 2; "caught" is the share of all mules alerted on or before completion.
+
+| Model | Main: before forwarding | Moderate: before forwarding | Moderate: caught | Hard: before forwarding | Hard: caught |
+|---|---|---|---|---|---|
+| LightGBM, full labels | 0.809 | 0.169 (0.159–0.182) | 0.84 | 0.143 (0.130–0.156) | 0.63 |
+| LightGBM, 25% of cases | 0.794 | 0.127 (0.119–0.142) | 0.79 | – | – |
+| LightGBM, 5% of cases | 0.742 | 0.085 (0.062–0.125) | 0.62 | 0.054 (0.019–0.084) | 0.47 |
+| Role-transition step, full labels | 0.848 | 0.121 (0.080–0.148) | 0.71 | – | – |
+| Role-transition step, 5% of cases | 0.692 | 0.040 (seeds 0, 1) | 0.47 | – | – |
+| GraphSAGE | – | 0.100 (0.085–0.125) | 0.72 | – | – |
+| STA-GT-inspired | 0.761 | 0.066 (0.062–0.068) | 0.80 | – | – |
+
+- Early detection collapses on both levels: 176 and 154 eligible test mules, of which every model catches at most one in five before forwarding, against four in five on the main dataset. Validation PR-AUC of LightGBM falls from 0.60 to 0.16 (moderate) and 0.32 (hard).
+- The models still find most mules before their case ends (63–84% for LightGBM), but later: the median alert comes 1 to 2 days after onset, on the forwarding day, instead of on the onset day as on the main dataset. Once inflows from new or already-known partners are common for normal accounts, the inflow no longer marks a mule; the outflow still does.
+- On the moderate level 44% of the top-10 daily scores of LightGBM (seed 0, before the cooldown) go to accounts of the legitimate pass-through groups, as many as to mules (44%); on the hard level 74% go to mules, mostly after they forwarded.
+- No graph model does better than LightGBM on the moderate level. Still to run: TGN with features on the moderate level (`conf-moderate-b`), the role-transition step at 25% and 5% seed 2 (`conf-moderate-c`), and the graph models on the hard level (week of 2026-12-14).
 

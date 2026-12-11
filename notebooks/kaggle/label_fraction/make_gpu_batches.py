@@ -6,10 +6,11 @@ one after another, the seeds of a stage in parallel on the two T4 GPUs. Batches 
 12-hour session limit. Each folder gets the GPU template with its own parameter cell and a kernel-metadata.json
 (id verzol/earlymule-tgn-lf-<k>, T4, the 80K export and the case map as inputs).
 Writes notebooks/kaggle/label_fraction/batches_gpu/<k>/ (git-ignored).
-With --dataset <draw>, writes the two confirmation batches of that draw instead (protocol section 12): full labels
+With --dataset <draw or harder level>, writes the two confirmation batches of that dataset instead (protocol section 12): full labels
 for every graph model of the core set and 5% of cases for the role-transition step (a: role-transition step,
 GraphSAGE, STA-GT; b: TGN with features), kernels
 verzol/earlymule-conf-<draw suffix>-<a|b>, folders batches_gpu/<draw>-<a|b>/; the draw's export carries its case map.
+80K-harder-moderate also gets part c (role-transition step at 25% of cases).
 Run: python notebooks/kaggle/label_fraction/make_gpu_batches.py --commit <sha> [--dataset <draw>]
 Push: kaggle kernels push -p notebooks/kaggle/label_fraction/batches_gpu/<k>
 """
@@ -52,6 +53,10 @@ BATCHES = [
 CONFIRMATION = {"a": [(TGN, "tgn_transition.yaml", None), (TGN, "tgn_transition.yaml", 0.05),
                       (SAGE, "graphsage.yaml", None), (STAGT, "stagt.yaml", None)],
                 "b": [(TGN, "tgn_features.yaml", None)]}
+# Harder data (data spec section 12): both levels take the confirmation batches; the moderate level adds 25% of
+# cases for the role-transition step (~3.4 h), the fraction where it still trailed its full-label run, and reruns
+# 5% seed 2, lost to host RAM in part a (exit -9, three runs at once; ~1.5 h alone)
+EXTRA = {"80K-harder-moderate": {"c": [(TGN, "tgn_transition.yaml", 0.25), (TGN, "tgn_transition.yaml", 0.05, [2])]}}
 MAIN = "80K-earlymule-mule"
 
 
@@ -86,7 +91,7 @@ def main() -> None:
         draw = args.dataset.rsplit("-", 1)[-1]  # e.g. g1
         batches = {f"{args.dataset}-{part}": (stages, f"earlymule-conf-{draw}-{part}",
                                                f"EarlyMule conf {draw} {part}", [export])
-                   for part, stages in CONFIRMATION.items()}
+                   for part, stages in {**CONFIRMATION, **EXTRA.get(args.dataset, {})}.items()}
 
     # 3. One folder per batch: notebook with its dataset and stages, and GPU kernel metadata
     for name, (stages, kernel, title, sources) in batches.items():

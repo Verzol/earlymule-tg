@@ -43,6 +43,7 @@ class WindowGraph:
         edge_index: [2, E] sender -> receiver, one edge per distinct pair.
         edge_day: [E] most recent day the pair transferred (for time encodings: t - edge_day).
         stats: [N, 4] log1p of in count, out count, in amount, out amount over the window (unscaled).
+        stream, rows: the stream and its row range of the window, for models that read single transfers (DyGFormer).
     """
 
     def __init__(self, stream: Stream, t: int, window: int, num_nodes: int):
@@ -50,6 +51,7 @@ class WindowGraph:
         self.t = t
         first = max(0, t - window + 1)
         rows = slice(int(stream.start[first]), int(stream.start[min(t, stream.last_day) + 1])) if t >= 0 else slice(0, 0)
+        self.stream, self.rows = stream, rows
         src, dst = stream.src[rows], stream.dst[rows]
         amount = torch.expm1(stream.log_amount[rows])
         # 2. Per-account counts and amounts, from the raw transfers (parallel pairs count each time)

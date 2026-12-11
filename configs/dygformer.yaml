@@ -1,0 +1,10 @@
+# DyGFormer adapted to daily account scoring; account head with the LightGBM features, as the other daily graph models.
+# Run: python -m earlymule.models.dygformer --data <export folder> [--seed N]
+base: graphsage.yaml       # window, dim, lr, negative rate, early stopping as the other daily graph models
+run_name: dygformer
+length: 32                 # most recent window transfers per account (the paper's input sequence length)
+patch: 4                   # transfers per patch: 8 patches per account
+channel: 25                # width of each of the four encodings; Transformer width 4 x 25 = 100, as dim
+layers: 2                  # Transformer layers, as the paper
+heads: 2                   # attention heads, as the paper
+dropout: 0.1

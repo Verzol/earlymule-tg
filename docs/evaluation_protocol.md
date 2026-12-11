@@ -351,9 +351,10 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 | Role-transition step, 5% of cases | 0.692 | 0.040 (seeds 0, 1) | 0.47 | – | – |
 | GraphSAGE | – | 0.100 (0.085–0.125) | 0.72 | – | – |
 | STA-GT-inspired | 0.761 | 0.066 (0.062–0.068) | 0.80 | – | – |
+| TGN with features | 0.825 | 0.174 (0.136–0.193) | 0.74 | – | – |
 
 - Early detection collapses on both levels: 176 and 154 eligible test mules, of which every model catches at most one in five before forwarding, against four in five on the main dataset. Validation PR-AUC of LightGBM falls from 0.60 to 0.16 (moderate) and 0.32 (hard).
 - The models still find most mules before their case ends (63–84% for LightGBM), but later: the median alert comes 1 to 2 days after onset, on the forwarding day, instead of on the onset day as on the main dataset. Once inflows from new or already-known partners are common for normal accounts, the inflow no longer marks a mule; the outflow still does.
 - On the moderate level 44% of the top-10 daily scores of LightGBM (seed 0, before the cooldown) go to accounts of the legitimate pass-through groups, as many as to mules (44%); on the hard level 74% go to mules, mostly after they forwarded.
-- No graph model does better than LightGBM on the moderate level. Still to run: TGN with features on the moderate level (`conf-moderate-b`), the role-transition step at 25% and 5% seed 2 (`conf-moderate-c`), and the graph models on the hard level (week of 2026-12-14).
+- No graph model does better than LightGBM on the moderate level; TGN with features (`verzol/earlymule-conf-moderate-b`) is level with it: +1.1 [−5.1, +7.5], +3.4 [−2.3, +9.0], −2.8 [−7.4, +1.7] points. Still to run: the role-transition step at 25% and 5% seed 2 (`conf-moderate-c`), and the graph models on the hard level (week of 2026-12-14).
 

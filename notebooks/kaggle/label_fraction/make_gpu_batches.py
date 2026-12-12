@@ -11,7 +11,8 @@ for every graph model of the core set and 5% of cases for the role-transition st
 GraphSAGE, STA-GT; b: TGN with features), kernels
 verzol/earlymule-conf-<draw suffix>-<a|b>, folders batches_gpu/<draw>-<a|b>/; the draw's export carries its case map.
 80K-harder-moderate also gets part c (role-transition step at 25% of cases).
-Run: python notebooks/kaggle/label_fraction/make_gpu_batches.py --commit <sha> [--dataset <draw>]
+With --dygformer, writes one DyGFormer batch for the dataset (kernel verzol/earlymule-dyg-<main or draw suffix>).
+Run: python notebooks/kaggle/label_fraction/make_gpu_batches.py --commit <sha> [--dataset <draw>] [--dygformer]
 Push: kaggle kernels push -p notebooks/kaggle/label_fraction/batches_gpu/<k>
 """
 
@@ -23,6 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TGN, STAGT, SAGE = "earlymule.models.tgn", "earlymule.models.stagt", "earlymule.models.graphsage"
+DYG = "earlymule.models.dygformer"
 
 # Hours per stage on Kaggle T4 at full labels (slowest seed): transition 3.4, TGN with features 2.8, STA-GT 0.5,
 # GraphSAGE 0.1. GraphSAGE runs once with full labels and the 72-feature export (it last ran on the 43-feature one).
@@ -56,6 +58,8 @@ CONFIRMATION = {"a": [(TGN, "tgn_transition.yaml", None), (TGN, "tgn_transition.
 # Harder data (data spec section 12): both levels take the confirmation batches; the moderate level adds 25% of
 # cases for the role-transition step (~3.4 h), the fraction where it still trailed its full-label run, and reruns
 # 5% seed 2, lost to host RAM in part a (exit -9, three runs at once; ~1.5 h alone)
+# DyGFormer with the 72 features (protocol section 12 core set), full labels, three seeds
+DYGFORMER = [(DYG, "dygformer.yaml", None)]
 EXTRA = {"80K-harder-moderate": {"c": [(TGN, "tgn_transition.yaml", 0.25), (TGN, "tgn_transition.yaml", 0.05, [2])]}}
 MAIN = "80K-earlymule-mule"
 
@@ -74,6 +78,7 @@ def main() -> None:
     parser.add_argument("--commit", required=True, help="commit the notebooks check out (pushed to GitHub)")
     parser.add_argument("--dataset", default=MAIN, help="AMLSim run; another draw than the main one gives its "
                                                         "confirmation batches")
+    parser.add_argument("--dygformer", action="store_true", help="write the dataset's DyGFormer batch instead")
     args = parser.parse_args()
 
     # 1. Template notebook and its parameter cell
@@ -83,7 +88,12 @@ def main() -> None:
 
     # 2. Batches: label scarcity on the main dataset, or the two confirmation batches of a draw
     export = f"verzol/earlymule-{args.dataset.lower()}"
-    if args.dataset == MAIN:
+    if args.dygformer:
+        # About 10 minutes a run on a T4 (6 s per train epoch, measured 2026-12-11), so one short batch per dataset
+        draw = "main" if args.dataset == MAIN else args.dataset.rsplit("-", 1)[-1]
+        sources = [export, "verzol/earlymule-80k-label-cases"] if args.dataset == MAIN else [export]
+        batches = {f"{args.dataset}-dyg": (DYGFORMER, f"earlymule-dyg-{draw}", f"EarlyMule dyg {draw}", sources)}
+    elif args.dataset == MAIN:
         batches = {str(k): (stages, f"earlymule-tgn-lf-{k}", f"EarlyMule TGN lf {k}",
                             [export, "verzol/earlymule-80k-label-cases"])
                    for k, stages in enumerate(BATCHES, start=1)}

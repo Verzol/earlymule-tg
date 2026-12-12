@@ -268,7 +268,7 @@ Written before any of these datasets is generated, at the commit tagged `prereg-
 - TGN with features.
 - STA-GT-inspired.
 - The role-transition step (decision 12).
-- DyGFormer with the 72 features, once integrated (main dataset and G1–G3 only).
+- DyGFormer with the 72 features (main dataset and G1–G3; integrated 2026-12-11, results below; also run on the harder levels as a descriptive row).
 - Two reference rows: random ranking, and a rule after the Vietnamese indicator of many incoming transfers followed by immediate forwarding (Circular 17/2024/TT-NHNN, Appendix 02). The rule's exact form is fixed in `reports/bank_feasibility.md` before it is scored. Results (2026-11-28, commit `8aa5b87`, test, K = 10; before forwarding / by completion): rule G1 0.025 / 0.039, G2 0.007 / 0.069, G3 0.011 / 0.032, G4 0.013 / 0.035, G5 0.021 / 0.045, about one alert a day; random ranking 0.001 to 0.003 / 0.002 to 0.005 (mean of 10 repetitions per draw). The reference rows are outside the confirmatory family.
 - Three seeds per model and dataset; label scarcity runs at 5% of cases for the role-transition step and LightGBM.
 
@@ -340,6 +340,16 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 - Collect-exit goes against LightGBM: the role-transition step loses 5 to 10 points on these mules (two seeds with the interval below 0), while LightGBM gained 2 to 7. Over all eligible mules it also loses 3.5 to 5.8 points, so removing 71 training mules costs the graph model more than the gap on one typology.
 - Cycle (seeds 0 and 2 ran out of host memory in batch 7 and were rerun alone in batch 9): the role-transition step loses 0 to 21 points on cycle mules, about half the LightGBM gap of 29 to 38, with one interval below 0. Both models need cycle labels to catch cycle mules; the graph model needs them less.
 
+**DyGFormer (2026-12-11, descriptive).** `earlymule.models.dygformer`, commit `69f28b8`, Kaggle T4 `verzol/earlymule-dyg-<main|g1|g2|g3>`, full labels, three seeds, about 6 to 9 minutes a run. Adapted from link prediction to daily account scoring: each account reads its 32 most recent transfers of the 30-day window (both directions) with neighbour, transfer, time and co-occurrence encodings (co-occurrence counted within the account's own sequence), patches of 4, a 2-layer Transformer and mean pooling; the account head reads the embedding, the deposit and the 72 features, as the other daily graph models. Test, K = 10:
+
+| Dataset | DyGFormer, seeds 0 / 1 / 2 | LightGBM | TGN with features |
+|---|---|---|---|
+| Main | 0.734 / 0.763 / 0.757 | 0.809 | 0.825 |
+| G1–G3 pooled (491 mules) | 0.744, 0.793, 0.731 by draw | 0.816, 0.841, 0.814 | 0.828, 0.801, 0.807 |
+
+- Pooled over G1–G3, same bootstrap as the family but outside it (no correction): against LightGBM −6.9 points [−9.2, −4.6], against TGN with features −5.8 [−8.3, −3.3]; lower on all three draws and in every seed. On the main dataset against LightGBM: −8.7 [−14.1, −3.5], −3.5 [−7.7, +0.6], −5.2 [−10.1, −0.6].
+- DyGFormer is the weakest model with the 72 features, next to STA-GT. Both read a short recent sequence or window with no state; the TGN keeps a memory of the whole history. The paper's strength on link prediction does not carry over to scoring accounts before their first illicit outflow here.
+
 **Harder data, first results (2026-12-11, descriptive).** Datasets `80K-harder-moderate` and `80K-harder-hard` (tag `harder-data-10-12-2026`), code `50e9a58`; LightGBM on Kaggle CPU (`verzol/earlymule-lgbm-moderate-1`, `-2`, `lgbm-hard-1`), graph models on Kaggle T4 (`verzol/earlymule-conf-moderate-a`). Test, K = 10, mean (range) over seeds 0 / 1 / 2; "caught" is the share of all mules alerted on or before completion.
 
 | Model | Main: before forwarding | Moderate: before forwarding | Moderate: caught | Hard: before forwarding | Hard: caught |
@@ -352,9 +362,10 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 | GraphSAGE | – | 0.100 (0.085–0.125) | 0.72 | – | – |
 | STA-GT-inspired | 0.761 | 0.066 (0.062–0.068) | 0.80 | – | – |
 | TGN with features | 0.825 | 0.174 (0.136–0.193) | 0.74 | – | – |
+| DyGFormer | 0.751 | 0.078 (0.062–0.097) | 0.82 | 0.084 (0.058–0.123) | 0.53 |
 
 - Early detection collapses on both levels: 176 and 154 eligible test mules, of which every model catches at most one in five before forwarding, against four in five on the main dataset. Validation PR-AUC of LightGBM falls from 0.60 to 0.16 (moderate) and 0.32 (hard).
 - The models still find most mules before their case ends (63–84% for LightGBM), but later: the median alert comes 1 to 2 days after onset, on the forwarding day, instead of on the onset day as on the main dataset. Once inflows from new or already-known partners are common for normal accounts, the inflow no longer marks a mule; the outflow still does.
 - On the moderate level 44% of the top-10 daily scores of LightGBM (seed 0, before the cooldown) go to accounts of the legitimate pass-through groups, as many as to mules (44%); on the hard level 74% go to mules, mostly after they forwarded.
-- No graph model does better than LightGBM on the moderate level; TGN with features (`verzol/earlymule-conf-moderate-b`) is level with it: +1.1 [−5.1, +7.5], +3.4 [−2.3, +9.0], −2.8 [−7.4, +1.7] points. Still to run: the role-transition step at 25% and 5% seed 2 (`conf-moderate-c`), and the graph models on the hard level (week of 2026-12-14).
+- No graph model does better than LightGBM on the moderate level; TGN with features (`verzol/earlymule-conf-moderate-b`) is level with it: +1.1 [−5.1, +7.5], +3.4 [−2.3, +9.0], −2.8 [−7.4, +1.7] points. DyGFormer (`verzol/earlymule-dyg-moderate`, `-hard`; hard seed 2 ran out of host memory with three runs at once and was rerun alone) is below LightGBM on both levels, as on the main dataset. Still to run: the role-transition step at 25% and 5% seed 2 (`conf-moderate-c`), and the graph models on the hard level (week of 2026-12-14).
 

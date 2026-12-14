@@ -19,6 +19,7 @@ families:
   cross_window: ['_7d_over_30d$']
   recency: ['^days_since_']
   static: ['^initial_deposit$']
+  counterparty: ['^cp_']   # only with --counterparty (earlymule.features.counterparty)
 
 # Window -> column patterns; the 7d/30d ratios need both windows, so they go with either
 windows_patterns:

@@ -19,10 +19,11 @@ def model_columns() -> list[str]:
 
 
 def test_every_feature_has_exactly_one_family():
-    """All 73 model features map to one family; the 13 families are all used."""
+    """All 73 model features map to one family; the 13 families are all used; counterparty only comes with --counterparty."""
     cols = model_columns()
     family = feature_families(cols, CFG["families"])
-    assert len(cols) == 73 and set(family.values()) == set(CFG["families"])
+    assert len(cols) == 73 and set(family.values()) == set(CFG["families"]) - {"counterparty"}
+    assert set(feature_families(["cp_src_fresh_max", "cp_in_recurring_share"], CFG["families"]).values()) == {"counterparty"}
     with pytest.raises(ValueError):
         feature_families(cols + ["unknown_feature"], CFG["families"])
 

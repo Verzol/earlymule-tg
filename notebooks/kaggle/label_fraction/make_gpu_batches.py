@@ -62,6 +62,10 @@ CONFIRMATION = {"a": [(TGN, "tgn_transition.yaml", None), (TGN, "tgn_transition.
 DYGFORMER = [(DYG, "dygformer.yaml", None)]
 EXTRA = {"80K-harder-moderate": {"c": [(TGN, "tgn_transition.yaml", 0.25), (TGN, "tgn_transition.yaml", 0.05, [2])]}}
 MAIN = "80K-earlymule-mule"
+# Harder levels: one TGN run per GPU (host RAM ran out with three at once), so part a is split to stay under 12 hours
+HARDER = {"a": [(TGN, "tgn_transition.yaml", None)],
+          "d": [(TGN, "tgn_transition.yaml", 0.05), (SAGE, "graphsage.yaml", None), (STAGT, "stagt.yaml", None)],
+          "b": [(TGN, "tgn_features.yaml", None)]}
 
 
 def kernel_meta(kernel: str, title: str, sources: list[str]) -> dict:
@@ -101,7 +105,8 @@ def main() -> None:
         draw = args.dataset.rsplit("-", 1)[-1]  # e.g. g1
         batches = {f"{args.dataset}-{part}": (stages, f"earlymule-conf-{draw}-{part}",
                                                f"EarlyMule conf {draw} {part}", [export])
-                   for part, stages in {**CONFIRMATION, **EXTRA.get(args.dataset, {})}.items()}
+                   for part, stages in {**(HARDER if args.dataset.startswith("80K-harder") else CONFIRMATION),
+                                        **EXTRA.get(args.dataset, {})}.items()}
 
     # 3. One folder per batch: notebook with its dataset and stages, and GPU kernel metadata
     for name, (stages, kernel, title, sources) in batches.items():
@@ -110,6 +115,8 @@ def main() -> None:
         nb = json.loads(json.dumps(template))
         nb["cells"][param_cell]["source"] = [header, f"DATASET = {args.dataset!r}\n", f"STAGES = {stages!r}\n",
                                              "SEEDS = [0, 1, 2]\n", f"COMMIT = {args.commit!r}"]
+        if args.dataset.startswith("80K-harder"):
+            nb["cells"][param_cell]["source"] += ["\nPER_GPU = 1"]
         (folder / "tgn_label_fraction.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False), encoding="utf-8")
         meta = kernel_meta(kernel, title, sources)
         (folder / "kernel-metadata.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")

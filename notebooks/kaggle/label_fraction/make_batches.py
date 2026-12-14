@@ -31,6 +31,8 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--per-batch", type=int, default=6)
     parser.add_argument("--first-id", type=int, default=1)
+    parser.add_argument("--counterparty", action="store_true",
+                        help="add the counterparty family (dataset verzol/earlymule-cp-features); kernels end -cp")
     args = parser.parse_args()
 
     # 1. Jobs, main mode first; template notebook and its parameter cell
@@ -47,6 +49,8 @@ def main() -> None:
         draw = args.dataset.rsplit("-", 1)[-1]  # e.g. g1
         name, kernel, sources = args.dataset + "-{k}", f"earlymule-lgbm-{draw}-" + "{k}", [export]
 
+    if args.counterparty:
+        sources, kernel, name = [*sources, "verzol/earlymule-cp-features"], kernel + "-cp", name + "-cp"
     # 3. One folder per batch: notebook with its dataset and jobs, and CPU kernel metadata
     for k, start in enumerate(range(0, len(jobs), args.per_batch), start=args.first_id):
         batch = jobs[start:start + args.per_batch]
@@ -55,6 +59,8 @@ def main() -> None:
         nb = json.loads(json.dumps(template))
         nb["cells"][param_cell]["source"] = [header, f"DATASET = {args.dataset!r}\n", f"JOBS = {batch!r}\n",
                                              f"COMMIT = {args.commit!r}"]
+        if args.counterparty:
+            nb["cells"][param_cell]["source"] += ["\nCOUNTERPARTY = True"]
         (folder / "lgbm_label_fraction.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False), encoding="utf-8")
         kid = kernel.format(k=k)
         meta = {"id": f"verzol/{kid}", "title": kid.replace("earlymule-", "EarlyMule ").replace("-", " "),  # slugs to id

@@ -61,6 +61,8 @@ CONFIRMATION = {"a": [(TGN, "tgn_transition.yaml", None), (TGN, "tgn_transition.
 # DyGFormer with the 72 features (protocol section 12 core set), full labels, three seeds
 DYGFORMER = [(DYG, "dygformer.yaml", None)]
 EXTRA = {"80K-harder-moderate": {"c": [(TGN, "tgn_transition.yaml", 0.25), (TGN, "tgn_transition.yaml", 0.05, [2])]}}
+# TGN with features plus the counterparty family, full labels ('cp' is resolved in the notebook)
+COUNTERPARTY = [(TGN, "tgn_features.yaml", None, None, ["--counterparty", "cp"])]
 MAIN = "80K-earlymule-mule"
 # Harder levels: one TGN run per GPU (host RAM ran out with three at once), so part a is split to stay under 12 hours
 HARDER = {"a": [(TGN, "tgn_transition.yaml", None)],
@@ -83,6 +85,8 @@ def main() -> None:
     parser.add_argument("--dataset", default=MAIN, help="AMLSim run; another draw than the main one gives its "
                                                         "confirmation batches")
     parser.add_argument("--dygformer", action="store_true", help="write the dataset's DyGFormer batch instead")
+    parser.add_argument("--counterparty", action="store_true",
+                        help="write the dataset's TGN-with-features batch with the counterparty family instead")
     args = parser.parse_args()
 
     # 1. Template notebook and its parameter cell
@@ -97,6 +101,10 @@ def main() -> None:
         draw = "main" if args.dataset == MAIN else args.dataset.rsplit("-", 1)[-1]
         sources = [export, "verzol/earlymule-80k-label-cases"] if args.dataset == MAIN else [export]
         batches = {f"{args.dataset}-dyg": (DYGFORMER, f"earlymule-dyg-{draw}", f"EarlyMule dyg {draw}", sources)}
+    elif args.counterparty:
+        draw = "main" if args.dataset == MAIN else args.dataset.rsplit("-", 1)[-1]
+        batches = {f"{args.dataset}-cp": (COUNTERPARTY, f"earlymule-tgn-cp-{draw}", f"EarlyMule TGN cp {draw}",
+                                          [export, "verzol/earlymule-cp-features"])}
     elif args.dataset == MAIN:
         batches = {str(k): (stages, f"earlymule-tgn-lf-{k}", f"EarlyMule TGN lf {k}",
                             [export, "verzol/earlymule-80k-label-cases"])

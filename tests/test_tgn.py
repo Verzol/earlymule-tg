@@ -8,7 +8,8 @@ torch = pytest.importorskip("torch")
 pytest.importorskip("torch_geometric")
 
 from earlymule.models.tgn import (FeatureScaler, NeighborBuffer, Stream, TGNAccount, account_loss,  # noqa: E402
-                                  balanced_pos_weight, focal_loss, load_rows, rows_by_day, sample_negatives,
+                                  balanced_pos_weight, focal_loss, load_rows, read_features, rows_by_day,
+                                  sample_negatives,
                                   score_pass, train_epoch)
 
 NODES = 8  # node 7 never transfers
@@ -129,6 +130,26 @@ def test_row_features_reach_the_score(tmp_path):
     feats.to_parquet(tmp_path / "features_test.parquet")
     with pytest.raises(ValueError):
         load_rows(tmp_path, "test", sc, "cpu")
+
+
+def test_counterparty_columns_join_the_row_features(tmp_path):
+    """cp_* columns are appended after the export features; a misordered or lagged counterparty file is refused."""
+    rows = pd.DataFrame({"acct_id": [1, 2], "snapshot": [3, 3], "node": [1, 2]})
+    feats = rows[["acct_id", "snapshot"]].assign(f=[0.0, 5.0])
+    cp = rows[["acct_id", "snapshot"]].assign(cp_src_fresh_max=[2.0, 7.0])
+    rows.to_parquet(tmp_path / "rows_test.parquet")
+    feats.to_parquet(tmp_path / "features_test.parquet")
+    cp.to_parquet(tmp_path / "features_cp_test.parquet")
+    joined = read_features(tmp_path, "test", tmp_path)
+    assert joined.columns.tolist() == ["acct_id", "snapshot", "f", "cp_src_fresh_max"]
+    sc = FeatureScaler(joined.drop(columns=["acct_id", "snapshot"]))
+    by_day = load_rows(tmp_path, "test", sc, "cpu", extra=tmp_path)
+    np.testing.assert_allclose(by_day[3][3].numpy(), sc.transform(joined))
+    with pytest.raises(ValueError):
+        load_rows(tmp_path, "test", sc, "cpu", lag=7, extra=tmp_path)
+    cp.iloc[::-1].to_parquet(tmp_path / "features_cp_test.parquet")
+    with pytest.raises(ValueError):
+        read_features(tmp_path, "test", tmp_path)
 
 
 def test_train_epoch_with_features_gives_finite_loss():

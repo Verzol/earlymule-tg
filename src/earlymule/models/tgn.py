@@ -12,8 +12,11 @@ account_loss in the config picks the account head's loss on the sampled rows: bc
 --label-fraction F with --label-cases CSV keeps the mule labels of a seeded share F of training cases
 (earlymule.data.label_fraction); the other training mules become negatives or, with --unlabeled drop, leave the loss.
 --leave-out-typology T (with --label-cases) drops every training row of the mules of typology T, as in lightgbm_export.
+--counterparty DIR (with account_features) appends the cp_* columns of DIR/features_cp_<split>.parquet
+(earlymule.features.counterparty) to the row features; the run name gets _cp.
 Run: python -m earlymule.models.tgn --data <export folder> [--config tgn.yaml] [--seed N] [--out DIR] [--max-epochs N]
      [--lr X] [--label-fraction F --label-cases CSV [--unlabeled negative|drop]] [--leave-out-typology T]
+     [--counterparty DIR]
 Writes scores_val.parquet, scores_test.parquet (acct_id, snapshot, score) and run_meta.json to --out
 (default experiments/runs/<run_name>[_<dataset>]/<commit>/seed<N>/).
 """
@@ -353,20 +356,37 @@ def rows_by_day(rows: pd.DataFrame, device, x: np.ndarray | None = None) -> dict
     return out
 
 
-def load_rows(data: Path, split: str, scaler: FeatureScaler | None, device, lag: int = 0) -> dict[int, tuple]:
+def read_features(data: Path, split: str, extra: Path | None = None) -> pd.DataFrame:
+    """features_<split> of an export, with the cp_* columns of extra/features_cp_<split>.parquet appended."""
+    feats = pd.read_parquet(data / f"features_{split}.parquet")
+    if extra is None:
+        return feats
+    cp = pd.read_parquet(extra / f"features_cp_{split}.parquet")
+    keys = ["acct_id", "snapshot"]
+    if len(cp) != len(feats) or not (cp[keys].to_numpy() == feats[keys].to_numpy()).all():
+        raise ValueError(f"features_cp_{split} is not in the order of features_{split}")
+    return pd.concat([feats, cp.drop(columns=keys)], axis=1)
+
+
+def load_rows(data: Path, split: str, scaler: FeatureScaler | None, device, lag: int = 0,
+              extra: Path | None = None) -> dict[int, tuple]:
     """rows_<split> of an export by day, with the scaled row features when a scaler is given.
 
     Args:
         lag: if > 0, the features of the same account `lag` days earlier (features_lag<lag>_<split>) are appended
             after the current ones, scaled by the same scaler, so the model input is [x(t) ; x(t - lag)].
+        extra: counterparty folder whose cp_* columns join the current features (not with lag).
     """
     rows = pd.read_parquet(data / f"rows_{split}.parquet")
     if scaler is None:
         return rows_by_day(rows, device)
+    if lag and extra is not None:
+        raise ValueError("counterparty features have no lagged copy")
     names = [f"features_{split}"] + ([f"features_lag{lag}_{split}"] if lag else [])
     parts = []
     for name in names:
-        feats = pd.read_parquet(data / f"{name}.parquet")
+        current = name == f"features_{split}"
+        feats = read_features(data, split, extra) if current else pd.read_parquet(data / f"{name}.parquet")
         # The export writes every feature file in the row order of rows_<split>; check it rather than trust it
         if not (np.array_equal(feats.acct_id.to_numpy(), rows.acct_id.to_numpy())
                 and np.array_equal(feats.snapshot.to_numpy(), rows.snapshot.to_numpy())):
@@ -493,10 +513,16 @@ def main() -> None:
     parser.add_argument("--label-cases", help="case map of the training mules (acct_id, alert_id)")
     parser.add_argument("--unlabeled", default="negative", choices=["negative", "drop"])
     parser.add_argument("--leave-out-typology", help="drop every training row of the mules of this typology")
+    parser.add_argument("--counterparty", help="folder with features_cp_<split>.parquet to add to the row features")
     args = parser.parse_args()
     if (args.label_fraction is not None or args.leave_out_typology) and args.label_cases is None:
         parser.error("--label-fraction and --leave-out-typology need --label-cases")
     cfg = load_config(args.config)
+    extra = Path(args.counterparty) if args.counterparty else None
+    if extra is not None:
+        if not cfg.get("account_features"):
+            parser.error("--counterparty needs account_features in the config")
+        cfg["run_name"] += "_cp"
     cfg["seed"] = cfg["seed"] if args.seed is None else args.seed
     cfg["max_epochs"] = args.max_epochs or cfg["max_epochs"]
     # Each swept rate gets its own run name, so its rows in experiments.csv stay apart from the default run
@@ -518,10 +544,10 @@ def main() -> None:
     # Feature scaling from train rows only, as LightGBM fits on train rows only
     scaler = None
     if cfg.get("account_features"):
-        scaler = FeatureScaler(pd.read_parquet(data / "features_train.parquet").drop(columns=["acct_id", "snapshot"]))
+        scaler = FeatureScaler(read_features(data, "train", extra).drop(columns=["acct_id", "snapshot"]))
     # Temporal role transition reads the features of each row's account `transition_lag_days` earlier as well
     lag = cfg.get("transition_lag_days", 0)
-    train_rows = load_rows(data, "train", scaler, device, lag)
+    train_rows = load_rows(data, "train", scaler, device, lag, extra)
     if args.label_fraction is not None:
         kept = kept_mules(pd.read_csv(args.label_cases), args.label_fraction, cfg["seed"])
         train_rows = {d: (n, relabel(lab, acct, kept, args.unlabeled), acct, x)
@@ -539,7 +565,7 @@ def main() -> None:
     # Resolved before training so run_meta records the number used
     if cfg.get("pos_weight") == "balanced":
         cfg["pos_weight"] = round(balanced_pos_weight(train_rows, cfg["train_negative_rate"]), 3)
-    val_rows = load_rows(data, "val", scaler, device, lag)
+    val_rows = load_rows(data, "val", scaler, device, lag, extra)
 
     # 2. Train; keep the parameters of the epoch with the best validation PR-AUC
     # Role encoder: the window features enter through one MLP per window and attention over the windows
@@ -571,7 +597,7 @@ def main() -> None:
 
     # 3. Scores of the best epoch for validation and test, from one pass over all days
     model.load_state_dict(best_state)
-    test_rows = load_rows(data, "test", scaler, device, lag)
+    test_rows = load_rows(data, "test", scaler, device, lag, extra)
     scores = score_pass(model, stream, {"val": val_rows, "test": test_rows}, splits["test"][1])
 
     # 4. Write scores and the run record; evaluation runs locally on these files

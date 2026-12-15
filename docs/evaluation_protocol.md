@@ -355,17 +355,19 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 | Model | Main: before forwarding | Moderate: before forwarding | Moderate: caught | Hard: before forwarding | Hard: caught |
 |---|---|---|---|---|---|
 | LightGBM, full labels | 0.809 | 0.169 (0.159–0.182) | 0.84 | 0.143 (0.130–0.156) | 0.63 |
+| LightGBM, full labels, with counterparty features | 0.908 | 0.259 (0.250–0.267) | 0.82 | 0.154 (0.136–0.162) | 0.62 |
 | LightGBM, 25% of cases | 0.794 | 0.127 (0.119–0.142) | 0.79 | – | – |
 | LightGBM, 5% of cases | 0.742 | 0.085 (0.062–0.125) | 0.62 | 0.054 (0.019–0.084) | 0.47 |
-| Role-transition step, full labels | 0.848 | 0.121 (0.080–0.148) | 0.71 | – | – |
+| Role-transition step, full labels | 0.848 | 0.121 (0.080–0.148) | 0.71 | 0.119 (0.091–0.169) | 0.58 |
 | Role-transition step, 5% of cases | 0.692 | 0.040 (seeds 0, 1) | 0.47 | – | – |
 | GraphSAGE | – | 0.100 (0.085–0.125) | 0.72 | – | – |
 | STA-GT-inspired | 0.761 | 0.066 (0.062–0.068) | 0.80 | – | – |
-| TGN with features | 0.825 | 0.174 (0.136–0.193) | 0.74 | – | – |
+| TGN with features | 0.825 | 0.174 (0.136–0.193) | 0.74 | 0.071 (0.052–0.084) | 0.58 |
 | DyGFormer | 0.751 | 0.078 (0.062–0.097) | 0.82 | 0.084 (0.058–0.123) | 0.53 |
 
 - Early detection collapses on both levels: 176 and 154 eligible test mules, of which every model catches at most one in five before forwarding, against four in five on the main dataset. Validation PR-AUC of LightGBM falls from 0.60 to 0.16 (moderate) and 0.32 (hard).
 - The models still find most mules before their case ends (63–84% for LightGBM), but later: the median alert comes 1 to 2 days after onset, on the forwarding day, instead of on the onset day as on the main dataset. Once inflows from new or already-known partners are common for normal accounts, the inflow no longer marks a mule; the outflow still does.
 - On the moderate level 44% of the top-10 daily scores of LightGBM (seed 0, before the cooldown) go to accounts of the legitimate pass-through groups, as many as to mules (44%); on the hard level 74% go to mules, mostly after they forwarded.
-- No graph model does better than LightGBM on the moderate level; TGN with features (`verzol/earlymule-conf-moderate-b`) is level with it: +1.1 [−5.1, +7.5], +3.4 [−2.3, +9.0], −2.8 [−7.4, +1.7] points. DyGFormer (`verzol/earlymule-dyg-moderate`, `-hard`; hard seed 2 ran out of host memory with three runs at once and was rerun alone) is below LightGBM on both levels, as on the main dataset. Still to run: the role-transition step at 25% and 5% seed 2 (`conf-moderate-c`), and the graph models on the hard level (week of 2026-12-14).
+- No graph model does better than LightGBM on the moderate level; TGN with features (`verzol/earlymule-conf-moderate-b`) is level with it: +1.1 [−5.1, +7.5], +3.4 [−2.3, +9.0], −2.8 [−7.4, +1.7] points. DyGFormer (`verzol/earlymule-dyg-moderate`, `-hard`; hard seed 2 ran out of host memory with three runs at once and was rerun alone) is below LightGBM on both levels, as on the main dataset. On the hard level (`verzol/earlymule-conf-hard-a`, `-b`, code `98331d6`) neither the role-transition step nor TGN with features beats LightGBM; TGN with features is below it on seeds 1 and 2 (−10.4 [−17.1, −4.6] and −6.5 [−12.7, −0.6] points). Still running: `conf-moderate-c` (role-transition step at 25%, 5% seed 2) and `conf-hard-d` (role-transition step at 5%, GraphSAGE, STA-GT-inspired).
+- Counterparty features (`features/counterparty.py`, five `cp_*` columns: how many fresh receivers each sender paid in 7 days, share of fresh receivers, share of recurring senders, share of senders first seen within 90 days), added to the 72 LightGBM features (code `6894b10`, `verzol/earlymule-lgbm-{lf-1,moderate-1,hard-1}-cp`). Paired bootstrap, 10,000 resamples, K = 10, against LightGBM without them: main +8.7 [+4.6, +13.1], +11.0 [+6.5, +15.7], +9.8 [+5.8, +14.0] points; moderate +8.0 [+2.5, +13.6], +9.1 [+4.9, +13.5], +10.2 [+5.3, +15.3]; better on all seeds on both. Hard +3.3 [−0.7, +7.9], +0.7 [−2.1, +3.7], −0.7 [−5.1, +4.1]: not shown better. The features target the legitimate pass-through groups that outrank missed mules; on the hard level those groups cover 83% of regular accounts, so a sender paying fresh receivers is common there too. Exploratory (outside the confirmatory family).
 

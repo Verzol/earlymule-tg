@@ -1,13 +1,12 @@
-// Portal shell in a dashboard layout (icon rail, page sidebar, top bar with search) built from ARC UI components
+// Portal shell in a dashboard layout (collapsible sidebar with logo, top bar with search) built from ARC UI components
 import { useEffect, useState } from 'react'
-import { Rail } from '@arclux/arc-ui-react/Rail'
 import { Icon } from '@arclux/arc-ui-react/Icon'
-import { Avatar } from '@arclux/arc-ui-react/Avatar'
 import { Button } from '@arclux/arc-ui-react/Button'
 import { IconButton } from '@arclux/arc-ui-react/IconButton'
 import { ThemeToggle } from '@arclux/arc-ui-react/ThemeToggle'
 import { CommandPalette } from '@arclux/arc-ui-react/CommandPalette'
 import { CommandItem } from '@arclux/arc-ui-react/CommandItem'
+import { Logo } from './components/Logo'
 import { Overview } from './pages/Overview'
 import { Data } from './pages/Data'
 import { Eda } from './pages/Eda'
@@ -17,7 +16,7 @@ import { Results } from './pages/Results'
 import { AlertReplay } from './pages/AlertReplay'
 import { Limitations } from './pages/Limitations'
 
-// Pages in reading order; each belongs to one rail group
+// Pages in reading order; each belongs to one sidebar group
 const PAGES = [
   { path: 'overview', title: 'Overview', icon: 'layout-dashboard', group: 'story', Component: Overview },
   { path: 'data', title: 'Data', icon: 'database', group: 'story', Component: Data },
@@ -29,9 +28,9 @@ const PAGES = [
   { path: 'limits', title: 'Limitations', icon: 'triangle-alert', group: 'evidence', Component: Limitations },
 ]
 const GROUPS = [
-  { value: 'story', label: 'Story', icon: 'book-open' },
-  { value: 'method', label: 'Method', icon: 'flask-conical' },
-  { value: 'evidence', label: 'Evidence', icon: 'trophy' },
+  { value: 'story', label: 'Story' },
+  { value: 'method', label: 'Method' },
+  { value: 'evidence', label: 'Evidence' },
 ]
 
 // Index of the page named by the URL hash (#/results), first page otherwise
@@ -45,6 +44,7 @@ export default function App() {
   const [index, setIndex] = useState(pageFromHash)
   const [present, setPresent] = useState(false)
   const [search, setSearch] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
 
   useEffect(() => {
     const onHash = () => setIndex(pageFromHash())
@@ -86,34 +86,31 @@ export default function App() {
   }
 
   return (
-    <div className="shell">
-      {/* 1. Icon rail: the three parts of the story */}
-      <aside className="rail">
-        <a className="logo" href="#/overview" aria-label="EarlyMule TG home">EM</a>
-        <Rail label="Parts" value={group} items={GROUPS}
-              onArcChange={(e) => go(PAGES.find((p) => p.group === e.detail.value)!.path)} />
-      </aside>
-
-      {/* 2. Page sidebar: every page, grouped, with the project card at the bottom */}
+    <div className={collapsed ? 'shell collapsed' : 'shell'}>
+      {/* 1. Sidebar: logo, pages by group, collapse toggle, thesis note */}
       <nav className="side" aria-label="Pages">
-        <div className="side-title">EarlyMule TG</div>
-        {GROUPS.map((g) => (
-          <section key={g.value}>
-            <h4 className="side-heading">{g.label}</h4>
-            {PAGES.filter((p) => p.group === g.value).map((p) => (
-              <a key={p.path} href={`#/${p.path}`} className={p.path === path ? 'side-link active' : 'side-link'}>
-                <Icon name={p.icon} size="sm" />{p.title}
-              </a>
-            ))}
-          </section>
-        ))}
-        <div className="side-card">
-          <Avatar name="Early Mule" size="md" shape="rounded" />
-          <div><strong>EarlyMule-TG</strong><span>Bachelor thesis · 2027</span></div>
+        <a className="side-brand" href="#/overview" aria-label="EarlyMule TG overview"><Logo compact={collapsed} /></a>
+        <div className="side-scroll">
+          {GROUPS.map((g) => (
+            <section key={g.value}>
+              <h4 className="side-heading">{collapsed ? '' : g.label}</h4>
+              {PAGES.filter((p) => p.group === g.value).map((p) => (
+                <a key={p.path} href={`#/${p.path}`} title={collapsed ? p.title : undefined}
+                   className={p.path === path ? 'side-link active' : 'side-link'}>
+                  <Icon name={p.icon} size="sm" />{!collapsed && <span>{p.title}</span>}
+                </a>
+              ))}
+            </section>
+          ))}
+        </div>
+        <div className="side-foot">
+          {!collapsed && <span>Bachelor thesis · 2027</span>}
+          <IconButton name={collapsed ? 'chevrons-right' : 'chevrons-left'} variant="ghost" size="sm"
+                      label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)} />
         </div>
       </nav>
 
-      {/* 3. Top bar: breadcrumb, page search, actions */}
+      {/* 2. Top bar: breadcrumb, page search, actions */}
       <header className="topbar">
         <div className="crumbs"><span>{groupLabel}</span><Icon name="chevron-right" size="xs" /><strong>{title}</strong></div>
         <button className="search" onClick={() => setSearch(true)}>

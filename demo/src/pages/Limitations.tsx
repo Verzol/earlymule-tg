@@ -1,4 +1,4 @@
-// Page 6: known weaknesses of the data and the results
+// Page 8: known weaknesses of the data and the results
 const ITEMS = [
   ['Simulated data', 'All results come from AMLSim. Its accounts behave more regularly than real customers.'],
   ['Remaining easy signals', 'On the main dataset, inflows from new partners still mark most mules; the harder levels remove much of this.'],

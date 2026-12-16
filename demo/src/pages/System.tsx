@@ -1,4 +1,4 @@
-// Page 2: the pipeline from simulated data to alerts and evaluation
+// Page 5: the pipeline from simulated data to alerts and evaluation
 const STEPS = [
   { name: 'Simulated bank', text: 'AMLSim generates 80,000 accounts over 720 days, with mule typologies and legitimate look-alikes.' },
   { name: 'Ground truth', text: 'Each mule gets an onset day, a first illicit outflow day and a completion day.' },

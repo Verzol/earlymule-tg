@@ -1,21 +1,27 @@
-// Site shell: seven pages behind hash routes, side navigation, and a presentation mode driven by the arrow keys
+// Site shell: eight pages behind hash routes, side navigation, and a presentation mode driven by the arrow keys
 import { useEffect, useState } from 'react'
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/600.css'
+import '@fontsource/ibm-plex-sans-condensed/600.css'
+import '@fontsource/ibm-plex-mono/400.css'
 import { Overview } from './pages/Overview'
+import { Data } from './pages/Data'
+import { Eda } from './pages/Eda'
+import { Methodology } from './pages/Methodology'
 import { System } from './pages/System'
-import { Process } from './pages/Process'
-import { Findings } from './pages/Findings'
-import { Demo } from './pages/Demo'
+import { Results } from './pages/Results'
+import { AlertReplay } from './pages/AlertReplay'
 import { Limitations } from './pages/Limitations'
-import { Reproduce } from './pages/Reproduce'
 
 const PAGES = [
   { path: 'overview', title: 'Overview', Component: Overview },
+  { path: 'data', title: 'Data', Component: Data },
+  { path: 'eda', title: 'Exploratory analysis', Component: Eda },
+  { path: 'method', title: 'Methodology', Component: Methodology },
   { path: 'system', title: 'System', Component: System },
-  { path: 'process', title: 'Process', Component: Process },
-  { path: 'findings', title: 'Findings', Component: Findings },
-  { path: 'demo', title: 'Alert demo', Component: Demo },
-  { path: 'limitations', title: 'Limitations', Component: Limitations },
-  { path: 'reproduce', title: 'Reproduce', Component: Reproduce },
+  { path: 'results', title: 'Results', Component: Results },
+  { path: 'replay', title: 'Alert replay', Component: AlertReplay },
+  { path: 'limits', title: 'Limitations', Component: Limitations },
 ]
 
 // Index of the page named by the URL hash (#/findings), first page otherwise
@@ -48,13 +54,16 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [index, present])
 
+  // A new page starts at its top
+  useEffect(() => { window.scrollTo(0, 0) }, [index])
+
   const { Component, title } = PAGES[index]
   return (
     <div className={present ? 'shell present' : 'shell'}>
       {!present && (
         <nav className="sidebar">
-          <a className="brand" href="#/overview">EarlyMule-TG</a>
-          <p className="tagline">Early detection of money mule accounts</p>
+          <a className="brand" href="#/overview">EarlyMule<span>TG</span></a>
+          <p className="tagline">Early detection of money mule accounts on simulated bank data</p>
           <ol>
             {PAGES.map((p, i) => (
               <li key={p.path}>
@@ -62,7 +71,8 @@ export default function App() {
               </li>
             ))}
           </ol>
-          <button className="present-button" onClick={() => setPresent(true)}>Presentation mode (P)</button>
+          <button className="present-button" onClick={() => setPresent(true)}>Presentation mode <kbd>P</kbd></button>
+          <a className="repo" href="https://github.com/Verzol/earlymule-tg" target="_blank" rel="noreferrer">Source code</a>
         </nav>
       )}
       <main className="page">

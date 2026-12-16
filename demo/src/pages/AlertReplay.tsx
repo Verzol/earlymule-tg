@@ -1,9 +1,9 @@
-// Page 5: replay the daily alert list of a model and inspect an alerted account
+// Page 7: replay the daily alert list of a model and inspect an alerted account
 import { useEffect, useMemo, useState } from 'react'
 import { Dropdown } from '../components/Dropdown'
 import { DATASETS, MODELS, OUTCOME_LABEL, loadJson, type AlertFile, type DatasetKey } from '../data'
 
-export function Demo() {
+export function AlertReplay() {
   const [dataset, setDataset] = useState<DatasetKey>('main')
   const [model, setModel] = useState('lgbm_cp')
   const [file, setFile] = useState<AlertFile | null>(null)
@@ -26,7 +26,7 @@ export function Demo() {
 
   return (
     <article>
-      <h1>Alert demo</h1>
+      <h1>Alert replay</h1>
       <div className="controls">
         <Dropdown label="Dataset" value={dataset} options={DATASETS} onChange={choose(setDataset)} />
         <Dropdown label="Model" value={model} options={MODELS} onChange={choose(setModel)} />

@@ -1,13 +1,13 @@
-// Page 4: result table across datasets, from summary.json
+// Page 6: result table across datasets, from summary.json
 import { useEffect, useState } from 'react'
 import { DATASETS, loadJson, type Summary } from '../data'
 
-export function Findings() {
+export function Results() {
   const [summary, setSummary] = useState<Summary | null>(null)
   useEffect(() => { loadJson<Summary>('summary.json').then(setSummary) }, [])
   return (
     <article>
-      <h1>Findings</h1>
+      <h1>Results</h1>
       <p className="lead">
         Share of mules alerted before their first illicit outflow, {summary?.k ?? 10} alerts per day, mean of three runs
         (range in brackets). Harder levels add legitimate accounts that look like mules.

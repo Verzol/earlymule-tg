@@ -1,22 +1,62 @@
-// Page 1: what the product does, in one screen
+// Page 1: the problem, the animated life of a mule, and the headline result on each dataset
+import { useEffect, useState } from 'react'
+import { MuleFlow } from '../components/MuleFlow'
+import { DATASETS, loadJson, type Summary } from '../data'
+
+const CHAPTERS = [
+  ['data', 'Data', 'The simulated bank: accounts, transfers, laundering patterns, three difficulty levels.'],
+  ['eda', 'Exploratory analysis', 'How mules differ from normal accounts, and which differences were simulator shortcuts.'],
+  ['method', 'Methodology', 'Point-in-time features, daily labels, time splits and the alert budget, step by step.'],
+  ['system', 'System', 'The pipeline from simulator to alert list and the six models compared.'],
+  ['results', 'Results', 'Early detection per model and dataset, with scarce labels and unseen patterns.'],
+  ['replay', 'Alert replay', 'Replay the daily alert list and open any alerted account.'],
+  ['limits', 'Limitations', 'What the results do and do not show.'],
+]
+
 export function Overview() {
+  const [summary, setSummary] = useState<Summary | null>(null)
+  useEffect(() => { loadJson<Summary>('summary.json').then(setSummary) }, [])
+  const best = summary?.rows.find((r) => r.model === 'LightGBM + counterparty')
+
   return (
     <article>
-      <h1>Catch the mule before the money moves on</h1>
+      <p className="eyebrow">EarlyMule-TG · bachelor thesis</p>
+      <h1 className="display">Catch the mule before the money moves on</h1>
       <p className="lead">
-        A money mule account receives illicit funds and forwards them. Once the first outflow leaves, the money is
-        much harder to recover. EarlyMule-TG scores every account at the end of each day and hands an analyst
-        a short list of new alerts, aiming to flag mules between their first illicit inflow and their first
-        illicit outflow.
+        A money mule receives illicit funds and forwards them, often within a day or two. The system scores every
+        account at the end of each day and gives analysts 10 new alerts. The goal is an alert after the first
+        illicit inflow but before the first illicit outflow.
       </p>
-      <div className="facts">
-        <div><strong>10</strong><span>new alerts per day</span></div>
-        <div><strong>30 days</strong><span>before an alerted account can be alerted again</span></div>
-        <div><strong>180 days</strong><span>of test period, scored day by day</span></div>
-      </div>
-      <section className="diagram-slot">
-        <h2>How money moves through a mule</h2>
-        <p className="muted">Animated flow: source accounts, the mule, the exit, and the decision point at the end of each day.</p>
+
+      <MuleFlow />
+
+      <section className="headline">
+        <h2>How often the best model is in time</h2>
+        <p className="muted">Share of mules alerted before their first illicit outflow, test period of 180 days,
+          10 alerts per day, LightGBM with counterparty features, mean of three runs.</p>
+        <div className="bars">
+          {DATASETS.map((d) => {
+            const c = best?.[d.key]
+            return (
+              <div key={d.key} className="bar-row">
+                <span className="bar-label">{d.label}</span>
+                <span className="bar-track">
+                  <span className="bar-fill" style={{ width: `${(c?.before_forwarding ?? 0) * 100}%` }} />
+                </span>
+                <span className="bar-value">{c ? `${(c.before_forwarding * 100).toFixed(1)}%` : '–'}</span>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      <section>
+        <h2>Read in order</h2>
+        <ol className="chapters">
+          {CHAPTERS.map(([path, title, text]) => (
+            <li key={path}><a href={`#/${path}`}><strong>{title}</strong><span>{text}</span></a></li>
+          ))}
+        </ol>
       </section>
     </article>
   )

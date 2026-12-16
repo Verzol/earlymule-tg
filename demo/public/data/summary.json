@@ -1,0 +1,227 @@
+{
+ "k": 10,
+ "rows": [
+  {
+   "model": "LightGBM",
+   "main": {
+    "before_forwarding": 0.809,
+    "range": [
+     0.798,
+     0.821
+    ],
+    "by_completion": 0.97,
+    "seeds": 3
+   },
+   "moderate": {
+    "before_forwarding": 0.169,
+    "range": [
+     0.159,
+     0.182
+    ],
+    "by_completion": 0.84,
+    "seeds": 3
+   },
+   "hard": {
+    "before_forwarding": 0.143,
+    "range": [
+     0.13,
+     0.156
+    ],
+    "by_completion": 0.633,
+    "seeds": 3
+   }
+  },
+  {
+   "model": "LightGBM + counterparty",
+   "main": {
+    "before_forwarding": 0.908,
+    "range": [
+     0.908,
+     0.908
+    ],
+    "by_completion": 0.976,
+    "seeds": 3
+   },
+   "moderate": {
+    "before_forwarding": 0.259,
+    "range": [
+     0.25,
+     0.267
+    ],
+    "by_completion": 0.82,
+    "seeds": 3
+   },
+   "hard": {
+    "before_forwarding": 0.154,
+    "range": [
+     0.136,
+     0.162
+    ],
+    "by_completion": 0.624,
+    "seeds": 3
+   }
+  },
+  {
+   "model": "TGN with features",
+   "main": {
+    "before_forwarding": 0.825,
+    "range": [
+     0.804,
+     0.838
+    ],
+    "by_completion": 0.974,
+    "seeds": 3
+   },
+   "moderate": {
+    "before_forwarding": 0.174,
+    "range": [
+     0.136,
+     0.193
+    ],
+    "by_completion": 0.736,
+    "seeds": 3
+   },
+   "hard": {
+    "before_forwarding": 0.071,
+    "range": [
+     0.052,
+     0.084
+    ],
+    "by_completion": 0.579,
+    "seeds": 3
+   }
+  },
+  {
+   "model": "TGN with features + counterparty",
+   "main": {
+    "before_forwarding": 0.9,
+    "range": [
+     0.867,
+     0.919
+    ],
+    "by_completion": 0.97,
+    "seeds": 3
+   },
+   "moderate": {
+    "before_forwarding": 0.18,
+    "range": [
+     0.085,
+     0.256
+    ],
+    "by_completion": 0.711,
+    "seeds": 3
+   }
+  },
+  {
+   "model": "Role-transition step",
+   "main": {
+    "before_forwarding": 0.848,
+    "range": [
+     0.838,
+     0.856
+    ],
+    "by_completion": 0.976,
+    "seeds": 3
+   },
+   "moderate": {
+    "before_forwarding": 0.121,
+    "range": [
+     0.08,
+     0.148
+    ],
+    "by_completion": 0.708,
+    "seeds": 3
+   },
+   "hard": {
+    "before_forwarding": 0.119,
+    "range": [
+     0.091,
+     0.169
+    ],
+    "by_completion": 0.582,
+    "seeds": 3
+   }
+  },
+  {
+   "model": "GraphSAGE",
+   "moderate": {
+    "before_forwarding": 0.1,
+    "range": [
+     0.085,
+     0.125
+    ],
+    "by_completion": 0.724,
+    "seeds": 3
+   },
+   "hard": {
+    "before_forwarding": 0.139,
+    "range": [
+     0.123,
+     0.156
+    ],
+    "by_completion": 0.582,
+    "seeds": 3
+   }
+  },
+  {
+   "model": "STA-GT-inspired",
+   "main": {
+    "before_forwarding": 0.761,
+    "range": [
+     0.728,
+     0.786
+    ],
+    "by_completion": 0.98,
+    "seeds": 3
+   },
+   "moderate": {
+    "before_forwarding": 0.066,
+    "range": [
+     0.062,
+     0.068
+    ],
+    "by_completion": 0.805,
+    "seeds": 3
+   },
+   "hard": {
+    "before_forwarding": 0.141,
+    "range": [
+     0.123,
+     0.156
+    ],
+    "by_completion": 0.568,
+    "seeds": 3
+   }
+  },
+  {
+   "model": "DyGFormer",
+   "main": {
+    "before_forwarding": 0.751,
+    "range": [
+     0.734,
+     0.763
+    ],
+    "by_completion": 0.983,
+    "seeds": 3
+   },
+   "moderate": {
+    "before_forwarding": 0.078,
+    "range": [
+     0.062,
+     0.097
+    ],
+    "by_completion": 0.819,
+    "seeds": 3
+   },
+   "hard": {
+    "before_forwarding": 0.084,
+    "range": [
+     0.058,
+     0.123
+    ],
+    "by_completion": 0.531,
+    "seeds": 3
+   }
+  }
+ ]
+}

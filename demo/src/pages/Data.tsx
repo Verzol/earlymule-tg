@@ -1,3 +1,5 @@
+import { Stat } from '@arclux/arc-ui-react/Stat'
+
 // Page 2: the simulated bank, its laundering patterns and the difficulty levels (data_spec sections 1, 3, 12)
 const FACTS = [
   ['96,344', 'accounts in one simulated bank'],
@@ -23,9 +25,9 @@ export function Data() {
       <p className="lead">Real banks do not publish which accounts were mules or when they started. The data comes from
         AMLSim, a transaction simulator, changed so that every mule has a known first illicit inflow, first illicit
         outflow and end of case.</p>
-      <dl className="stat-row">
-        {FACTS.map(([v, l]) => <div key={l}><dt>{v}</dt><dd>{l}</dd></div>)}
-      </dl>
+      <div className="stat-grid">
+        {FACTS.map(([v, l]) => <div key={l} className="panel"><Stat value={v} label={l} plain /></div>)}
+      </div>
       <h2>Laundering patterns</h2>
       <table className="plain">
         <thead><tr><th>Pattern</th><th>What happens</th><th className="num">Mules</th></tr></thead>

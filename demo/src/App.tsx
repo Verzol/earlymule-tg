@@ -1,9 +1,12 @@
-// Site shell: eight pages behind hash routes, side navigation, and a presentation mode driven by the arrow keys
+// Portal shell (ARC UI app shell): eight pages behind hash routes, sidebar, theme toggle, presentation mode
 import { useEffect, useState } from 'react'
-import '@fontsource/ibm-plex-sans/400.css'
-import '@fontsource/ibm-plex-sans/600.css'
-import '@fontsource/ibm-plex-sans-condensed/600.css'
-import '@fontsource/ibm-plex-mono/400.css'
+import { AppShell } from '@arclux/arc-ui-react/AppShell'
+import { TopBar } from '@arclux/arc-ui-react/TopBar'
+import { Sidebar } from '@arclux/arc-ui-react/Sidebar'
+import { SidebarSection } from '@arclux/arc-ui-react/SidebarSection'
+import { SidebarLink } from '@arclux/arc-ui-react/SidebarLink'
+import { Button } from '@arclux/arc-ui-react/Button'
+import { ThemeToggle } from '@arclux/arc-ui-react/ThemeToggle'
 import { Overview } from './pages/Overview'
 import { Data } from './pages/Data'
 import { Eda } from './pages/Eda'
@@ -13,18 +16,20 @@ import { Results } from './pages/Results'
 import { AlertReplay } from './pages/AlertReplay'
 import { Limitations } from './pages/Limitations'
 
+// Pages in reading order, grouped as the sidebar shows them
 const PAGES = [
-  { path: 'overview', title: 'Overview', Component: Overview },
-  { path: 'data', title: 'Data', Component: Data },
-  { path: 'eda', title: 'Exploratory analysis', Component: Eda },
-  { path: 'method', title: 'Methodology', Component: Methodology },
-  { path: 'system', title: 'System', Component: System },
-  { path: 'results', title: 'Results', Component: Results },
-  { path: 'replay', title: 'Alert replay', Component: AlertReplay },
-  { path: 'limits', title: 'Limitations', Component: Limitations },
+  { path: 'overview', title: 'Overview', group: 'Story', Component: Overview },
+  { path: 'data', title: 'Data', group: 'Story', Component: Data },
+  { path: 'eda', title: 'Exploratory analysis', group: 'Story', Component: Eda },
+  { path: 'method', title: 'Methodology', group: 'Method', Component: Methodology },
+  { path: 'system', title: 'System and models', group: 'Method', Component: System },
+  { path: 'results', title: 'Results', group: 'Evidence', Component: Results },
+  { path: 'replay', title: 'Alert replay', group: 'Evidence', Component: AlertReplay },
+  { path: 'limits', title: 'Limitations', group: 'Evidence', Component: Limitations },
 ]
+const GROUPS = ['Story', 'Method', 'Evidence']
 
-// Index of the page named by the URL hash (#/findings), first page otherwise
+// Index of the page named by the URL hash (#/results), first page otherwise
 function pageFromHash(): number {
   const i = PAGES.findIndex((p) => `#/${p.path}` === window.location.hash)
   return i < 0 ? 0 : i
@@ -40,10 +45,13 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  // Presentation mode: arrows move between pages; P toggles; Escape leaves. Keys typed in inputs are ignored.
+  // A new page starts at its top
+  useEffect(() => { window.scrollTo(0, 0) }, [index])
+
+  // Presentation mode: arrows move between pages; P toggles; Escape leaves. Keys typed in fields are ignored.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea')) return
+      if ((e.target as HTMLElement).closest('input, textarea, arc-select')) return
       const go = (i: number) => { window.location.hash = `#/${PAGES[Math.max(0, Math.min(PAGES.length - 1, i))].path}` }
       if (e.key === 'p' || e.key === 'P') setPresent((v) => !v)
       else if (e.key === 'Escape') setPresent(false)
@@ -54,36 +62,40 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [index, present])
 
-  // A new page starts at its top
-  useEffect(() => { window.scrollTo(0, 0) }, [index])
-
-  const { Component, title } = PAGES[index]
-  return (
-    <div className={present ? 'shell present' : 'shell'}>
-      {!present && (
-        <nav className="sidebar">
-          <a className="brand" href="#/overview">EarlyMule<span>TG</span></a>
-          <p className="tagline">Early detection of money mule accounts on simulated bank data</p>
-          <ol>
-            {PAGES.map((p, i) => (
-              <li key={p.path}>
-                <a href={`#/${p.path}`} className={i === index ? 'active' : ''}>{p.title}</a>
-              </li>
-            ))}
-          </ol>
-          <button className="present-button" onClick={() => setPresent(true)}>Presentation mode <kbd>P</kbd></button>
-          <a className="repo" href="https://github.com/Verzol/earlymule-tg" target="_blank" rel="noreferrer">Source code</a>
-        </nav>
+  const { Component, title, path } = PAGES[index]
+  const page = (
+    <main className={present ? 'page present' : 'page'}>
+      <Component />
+      {present && (
+        <footer className="present-footer">
+          <span>{String(index + 1).padStart(2, '0')} / {String(PAGES.length).padStart(2, '0')} · {title}</span>
+          <span>← → move · Esc leave</span>
+        </footer>
       )}
-      <main className="page">
-        <Component />
-        {present && (
-          <footer className="present-footer">
-            <span>{index + 1} / {PAGES.length} · {title}</span>
-            <span>← → to move · Esc to leave</span>
-          </footer>
-        )}
-      </main>
-    </div>
+    </main>
+  )
+  if (present) return page
+
+  return (
+    <AppShell>
+      <TopBar slot="topbar" heading="EarlyMule TG" homeHref="#/overview">
+        <span slot="subtitle" className="topbar-sub">Early detection of money mule accounts</span>
+        <div slot="actions" className="topbar-actions">
+          <Button variant="ghost" size="sm" href="https://github.com/Verzol/earlymule-tg">Source</Button>
+          <Button variant="secondary" size="sm" onClick={() => setPresent(true)}>Present</Button>
+          <ThemeToggle size="sm" />
+        </div>
+      </TopBar>
+      <Sidebar slot="sidebar" active={`#/${path}`} glow label="Pages">
+        {GROUPS.map((g) => (
+          <SidebarSection key={g} heading={g}>
+            {PAGES.filter((p) => p.group === g).map((p) => (
+              <SidebarLink key={p.path} href={`#/${p.path}`} active={p.path === path}>{p.title}</SidebarLink>
+            ))}
+          </SidebarSection>
+        ))}
+      </Sidebar>
+      {page}
+    </AppShell>
   )
 }

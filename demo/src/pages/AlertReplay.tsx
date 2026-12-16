@@ -1,6 +1,8 @@
 // Page 7: replay the daily alert list of a model and inspect an alerted account
 import { useEffect, useMemo, useState } from 'react'
-import { Dropdown } from '../components/Dropdown'
+import { Select } from '@arclux/arc-ui-react/Select'
+import { Option } from '@arclux/arc-ui-react/Option'
+import { Button } from '@arclux/arc-ui-react/Button'
 import { DATASETS, MODELS, OUTCOME_LABEL, loadJson, type AlertFile, type DatasetKey } from '../data'
 
 export function AlertReplay() {
@@ -28,16 +30,20 @@ export function AlertReplay() {
     <article>
       <h1>Alert replay</h1>
       <div className="controls">
-        <Dropdown label="Dataset" value={dataset} options={DATASETS} onChange={choose(setDataset)} />
-        <Dropdown label="Model" value={model} options={MODELS} onChange={choose(setModel)} />
+        <Select label="Dataset" value={dataset} onArcChange={(e) => choose(setDataset)(e.detail.value as DatasetKey)}>
+          {DATASETS.map((d) => <Option key={d.key} value={d.key}>{d.label}</Option>)}
+        </Select>
+        <Select label="Model" value={model} onArcChange={(e) => choose(setModel)(e.detail.value)}>
+          {MODELS.map((m) => <Option key={m.key} value={m.key}>{m.label}</Option>)}
+        </Select>
         {days.length > 0 && (
           <label className="day">
-            <span className="dropdown-label">Day {day}</span>
+            <span className="field-label">Day {day}</span>
             <input type="range" min={days[0]} max={days[days.length - 1]} value={day}
                    onChange={(e) => { setDay(Number(e.target.value)); setAccount(null) }} />
           </label>
         )}
-        <button className="toggle" onClick={() => setReveal(!reveal)}>{reveal ? 'Hide answers' : 'Show answers'}</button>
+        <Button variant={reveal ? 'secondary' : 'primary'} onClick={() => setReveal(!reveal)}>{reveal ? 'Hide answers' : 'Show answers'}</Button>
       </div>
       {error && <p className="muted">{error}</p>}
       <div className="demo-grid">
@@ -51,7 +57,7 @@ export function AlertReplay() {
             </li>
           ))}
         </ol>
-        <section className="detail">
+        <section className="detail panel">
           {account == null ? <p className="muted">Select an alert to see the account's last 30 days.</p> : (
             <>
               <h2>Account {account}</h2>

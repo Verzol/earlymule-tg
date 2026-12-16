@@ -1,5 +1,6 @@
 // Page 1: the problem, the animated life of a mule, and the headline result on each dataset
 import { useEffect, useState } from 'react'
+import { Card } from '@arclux/arc-ui-react/Card'
 import { MuleFlow } from '../components/MuleFlow'
 import { DATASETS, loadJson, type Summary } from '../data'
 
@@ -20,8 +21,8 @@ export function Overview() {
 
   return (
     <article>
-      <p className="eyebrow">EarlyMule-TG · bachelor thesis</p>
-      <h1 className="display">Catch the mule before the money moves on</h1>
+      <p className="eyebrow">Bachelor thesis · money mule detection</p>
+      <h1>Catch the mule <span className="gradient">before the money moves on</span></h1>
       <p className="lead">
         A money mule receives illicit funds and forwards them, often within a day or two. The system scores every
         account at the end of each day and gives analysts 10 new alerts. The goal is an alert after the first
@@ -52,11 +53,14 @@ export function Overview() {
 
       <section>
         <h2>Read in order</h2>
-        <ol className="chapters">
+        <div className="card-grid">
           {CHAPTERS.map(([path, title, text]) => (
-            <li key={path}><a href={`#/${path}`}><strong>{title}</strong><span>{text}</span></a></li>
+            <Card key={path} href={`#/${path}`} interactive padding="md">
+              <h3>{title}</h3>
+              <p className="muted card-text">{text}</p>
+            </Card>
           ))}
-        </ol>
+        </div>
       </section>
     </article>
   )

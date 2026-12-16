@@ -1,6 +1,9 @@
 // Animated life of one illustrative mule: money in, end-of-day scoring, alert, money out; early vs late alert
 import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState } from 'react'
+import { Button } from '@arclux/arc-ui-react/Button'
+import { SegmentedControl } from '@arclux/arc-ui-react/SegmentedControl'
+import { Option } from '@arclux/arc-ui-react/Option'
 
 type Node = { id: string; x: number; y: number; label: string; kind: 'source' | 'mule' | 'exit' | 'normal' }
 type Move = { from: string; to: string; illicit: boolean }
@@ -57,19 +60,16 @@ export function MuleFlow() {
   const moves = DAYS[day - 1]
 
   return (
-    <figure className="flow">
+    <figure className="flow panel">
       <div className="flow-head">
-        <div className="segmented" role="tablist" aria-label="Scenario">
-          {(['early', 'late'] as Scenario[]).map((s) => (
-            <button key={s} role="tab" aria-selected={scenario === s} className={scenario === s ? 'on' : ''}
-                    onClick={() => { setScenario(s); setDay(1); setPlaying(!reduce) }}>
-              {s === 'early' ? 'Alert before the money moves' : 'Alert after the money moved'}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl value={scenario} aria-label="Scenario"
+                          onArcChange={(e) => { setScenario(e.detail.value as Scenario); setDay(1); setPlaying(!reduce) }}>
+          <Option value="early">Alert before the money moves</Option>
+          <Option value="late">Alert after the money moved</Option>
+        </SegmentedControl>
         <div className="flow-controls">
-          <button onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
-          <button onClick={() => { setPlaying(false); setDay((d) => (d % DAYS.length) + 1) }}>Next day</button>
+          <Button variant="secondary" size="sm" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</Button>
+          <Button variant="ghost" size="sm" onClick={() => { setPlaying(false); setDay((d) => (d % DAYS.length) + 1) }}>Next day</Button>
         </div>
       </div>
 

@@ -20,8 +20,7 @@ const TYPOLOGIES = [
 export function Data() {
   return (
     <article>
-      <p className="eyebrow">Data</p>
-      <h1>A simulated bank with known mules</h1>
+      <div className="page-head"><div><h1>A simulated bank with known mules</h1></div></div>
       <p className="lead">Real banks do not publish which accounts were mules or when they started. The data comes from
         AMLSim, a transaction simulator, changed so that every mule has a known first illicit inflow, first illicit
         outflow and end of case.</p>

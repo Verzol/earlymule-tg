@@ -11,7 +11,7 @@ const STEPS = [
 export function System() {
   return (
     <article>
-      <h1>System</h1>
+      <div className="page-head"><div><h1>System</h1></div></div>
       <p className="lead">Six steps from simulated transfers to a daily alert list.</p>
       <ol className="steps">
         {STEPS.map((s, i) => (

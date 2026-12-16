@@ -2,8 +2,7 @@
 export function Eda() {
   return (
     <article>
-      <p className="eyebrow">Exploratory analysis</p>
-      <h1>What a mule looks like before it forwards</h1>
+      <div className="page-head"><div><h1>What a mule looks like before it forwards</h1></div></div>
       <p className="lead">Half of all mules forward within two days of their first illicit inflow, and almost a quarter
         on the same day. The window for an early alert is short.</p>
       <ul className="claims">

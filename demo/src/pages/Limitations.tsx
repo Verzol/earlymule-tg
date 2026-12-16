@@ -10,7 +10,7 @@ const ITEMS = [
 export function Limitations() {
   return (
     <article>
-      <h1>Limitations</h1>
+      <div className="page-head"><div><h1>Limitations</h1></div></div>
       <dl className="limits">
         {ITEMS.map(([t, d]) => (<div key={t}><dt>{t}</dt><dd>{d}</dd></div>))}
       </dl>

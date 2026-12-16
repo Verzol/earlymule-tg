@@ -60,7 +60,7 @@ export function MuleFlow() {
   const moves = DAYS[day - 1]
 
   return (
-    <figure className="flow panel">
+    <figure className="flow">
       <div className="flow-head">
         <SegmentedControl value={scenario} aria-label="Scenario"
                           onArcChange={(e) => { setScenario(e.detail.value as Scenario); setDay(1); setPlaying(!reduce) }}>

@@ -11,8 +11,7 @@ const STEPS = [
 export function Methodology() {
   return (
     <article>
-      <p className="eyebrow">Methodology</p>
-      <h1>Six decisions that define the task</h1>
+      <div className="page-head"><div><h1>Six decisions that define the task</h1></div></div>
       <ol className="steps">
         {STEPS.map(([t, d], i) => (
           <li key={t}><span className="step-no">{i + 1}</span><div><h3>{t}</h3><p>{d}</p></div></li>

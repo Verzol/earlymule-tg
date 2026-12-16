@@ -28,7 +28,7 @@ export function AlertReplay() {
 
   return (
     <article>
-      <h1>Alert replay</h1>
+      <div className="page-head"><div><h1>Alert replay</h1></div></div>
       <div className="controls">
         <Select label="Dataset" value={dataset} onArcChange={(e) => choose(setDataset)(e.detail.value as DatasetKey)}>
           {DATASETS.map((d) => <Option key={d.key} value={d.key}>{d.label}</Option>)}

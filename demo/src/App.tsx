@@ -28,9 +28,9 @@ const PAGES = [
   { path: 'limits', title: 'Limitations', icon: 'triangle-alert', group: 'evidence', Component: Limitations },
 ]
 const GROUPS = [
-  { value: 'story', label: 'Story' },
-  { value: 'method', label: 'Method' },
-  { value: 'evidence', label: 'Evidence' },
+  { value: 'story', label: 'Story', icon: 'book-open' },
+  { value: 'method', label: 'Method', icon: 'flask-conical' },
+  { value: 'evidence', label: 'Evidence', icon: 'chart-column' },
 ]
 
 // Index of the page named by the URL hash (#/results), first page otherwise
@@ -87,27 +87,49 @@ export default function App() {
 
   return (
     <div className={collapsed ? 'shell collapsed' : 'shell'}>
-      {/* 1. Sidebar: logo, pages by group, collapse toggle, thesis note */}
+      {/* 1. Sidebar: logo, pages by group, thesis note; collapsed it becomes a rail of groups with fly-out menus */}
       <nav className="side" aria-label="Pages">
         <a className="side-brand" href="#/overview" aria-label="EarlyMule TG overview"><Logo compact={collapsed} /></a>
-        <div className="side-scroll">
-          {GROUPS.map((g) => (
-            <section key={g.value}>
-              <h4 className="side-heading">{collapsed ? '' : g.label}</h4>
-              {PAGES.filter((p) => p.group === g.value).map((p) => (
-                <a key={p.path} href={`#/${p.path}`} title={collapsed ? p.title : undefined}
-                   className={p.path === path ? 'side-link active' : 'side-link'}>
-                  <Icon name={p.icon} size="sm" />{!collapsed && <span>{p.title}</span>}
-                </a>
-              ))}
-            </section>
-          ))}
-        </div>
-        <div className="side-foot">
-          {!collapsed && <span>Bachelor thesis · 2027</span>}
-          <IconButton name={collapsed ? 'chevrons-right' : 'chevrons-left'} variant="ghost" size="sm"
-                      label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)} />
-        </div>
+        {collapsed ? (
+          <div className="side-rail">
+            {GROUPS.map((g) => (
+              <div key={g.value} className="rail-group">
+                <button className={g.value === group ? 'rail-item active' : 'rail-item'} aria-haspopup="menu"
+                        onClick={() => go(PAGES.find((p) => p.group === g.value)!.path)}>
+                  <Icon name={g.icon} size="sm" /><span>{g.label}</span>
+                </button>
+                <div className="flyout" role="menu" aria-label={g.label}>
+                  <h4 className="flyout-head">{g.label}</h4>
+                  {PAGES.filter((p) => p.group === g.value).map((p) => (
+                    <a key={p.path} role="menuitem" href={`#/${p.path}`}
+                       className={p.path === path ? 'side-link active' : 'side-link'}>
+                      <Icon name={p.icon} size="sm" /><span>{p.title}</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="side-scroll">
+            {GROUPS.map((g) => (
+              <section key={g.value}>
+                <h4 className="side-heading">{g.label}</h4>
+                {PAGES.filter((p) => p.group === g.value).map((p) => (
+                  <a key={p.path} href={`#/${p.path}`} className={p.path === path ? 'side-link active' : 'side-link'}>
+                    <Icon name={p.icon} size="sm" /><span>{p.title}</span>
+                  </a>
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
+        {!collapsed && <div className="side-foot">Bachelor thesis · 2027</div>}
+        {/* Round toggle on the sidebar edge, halfway down */}
+        <button className="side-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                onClick={() => setCollapsed(!collapsed)}>
+          <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} size="xs" />
+        </button>
       </nav>
 
       {/* 2. Top bar: breadcrumb, page search, actions */}

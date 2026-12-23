@@ -5,13 +5,14 @@ of a model trained on the train split; on train days an in-sample score would ca
 so every train account-day is scored by a model that never saw the account's laundering case.
 
 Two steps:
-  folds (local, reads ground truth): case members get the fold of their case, other accounts a random fold.
-    Writes <processed>/oof_folds_<dataset>.csv (acct_id, fold); no account belongs to two cases.
+  folds (local, reads ground truth): case members get the fold of their case, other accounts a random fold;
+    cases that share a reused mule (harder data) count as one.
+    Writes <processed>/oof_folds_<dataset>.csv (acct_id, fold).
   train (Kaggle CPU, reads the export and the folds file): for fold k, train on the train rows of the other
     folds (every positive, 1% of negatives, as lightgbm_export) with early stopping on validation PR-AUC,
     then score every train row of fold k. Writes <out>/oof_train_fold<k>.parquet (acct_id, snapshot, score)
     and oof_fold<k>.json.
-Run: python -m earlymule.models.oof_scores folds [--k 5]
+Run: python -m earlymule.models.oof_scores folds [--k 5] [--dataset NAME]
      python -m earlymule.models.oof_scores train --data <export> --folds <csv> --fold K [--seed 0] --out DIR
 """
 
@@ -51,14 +52,31 @@ def assign_folds(accounts: pd.Index, case_of: pd.Series, k: int, seed: int = 0) 
     return fold.rename_axis("acct_id")
 
 
-def write_folds(k: int) -> Path:
-    """Folds of the configured dataset from its ground truth; returns the CSV path."""
-    paths = load_paths()
+def linked_cases(gt: pd.DataFrame) -> pd.Series:
+    """Case group per case member, indexed by acct_id: cases linked by a shared account get the smallest case id.
+
+    Without shared accounts this is the account's own alert_id.
+    """
+    group = {c: c for c in gt.alert_id.unique()}
+
+    def root(c):
+        """Smallest case linked to c found so far."""
+        while group[c] != c:
+            c = group[c]
+        return c
+
+    for cases in gt[gt.acct_id.duplicated(keep=False)].groupby("acct_id").alert_id.unique():
+        low, *rest = sorted({root(c) for c in cases})
+        group.update(dict.fromkeys(rest, low))
+    return gt.drop_duplicates("acct_id").set_index("acct_id").alert_id.map(root)
+
+
+def write_folds(k: int, dataset: str | None = None) -> Path:
+    """Folds of a dataset (default: the configured one) from its ground truth; returns the CSV path."""
+    paths = load_paths().with_dataset(dataset) if dataset else load_paths()
     gt = pd.read_parquet(paths.dataset_processed / "ground_truth.parquet")
-    if gt.acct_id.duplicated().any():
-        raise ValueError("an account belongs to two cases; folds by case would split it")
     accounts = pd.read_csv(paths.dataset_dir / "accounts.csv", usecols=["acct_id"]).acct_id
-    folds = assign_folds(pd.Index(accounts), gt.set_index("acct_id").alert_id, k)
+    folds = assign_folds(pd.Index(accounts), linked_cases(gt), k)
     out = paths.processed / f"oof_folds_{paths.dataset}.csv"
     folds.to_csv(out)
     print(f"{len(folds):,} accounts, {gt.alert_id.nunique()} cases in {k} folds -> {out}")
@@ -106,6 +124,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="step", required=True)
     f = sub.add_parser("folds")
     f.add_argument("--k", type=int, default=5)
+    f.add_argument("--dataset")
     t = sub.add_parser("train")
     t.add_argument("--data", required=True)
     t.add_argument("--folds", required=True)
@@ -114,7 +133,7 @@ def main() -> None:
     t.add_argument("--out", required=True)
     args = parser.parse_args()
     if args.step == "folds":
-        write_folds(args.k)
+        write_folds(args.k, args.dataset)
     else:
         train_fold(Path(args.data), Path(args.folds), args.fold, args.seed, Path(args.out))
 

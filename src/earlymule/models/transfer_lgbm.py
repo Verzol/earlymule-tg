@@ -11,6 +11,8 @@ Three steps, so training can run on Kaggle CPU:
 Run: python -m earlymule.models.transfer_lgbm export
      python -m earlymule.models.transfer_lgbm train --data DIR --variant full [--seed N] [--out DIR] [--log]
      python -m earlymule.models.transfer_lgbm import --from DIR
+The dataset is the one the config names (transfer_scoring_moderate.yaml), else the main one; runs on another dataset
+are logged with its name appended.
 """
 
 from __future__ import annotations
@@ -63,15 +65,17 @@ def daily_scores(cfg: dict) -> pd.DataFrame:
 
 def export(cfg: dict) -> Path:
     """Write the training folder of the configured dataset; returns its path."""
-    paths = load_paths()
+    paths = load_paths().with_dataset(cfg["dataset"]) if cfg.get("dataset") else load_paths()
     base = amlsim.read_base_date(paths.amlsim_conf)
     out = paths.processed / f"transfer_task_{paths.dataset}"
     out.mkdir(parents=True, exist_ok=True)
 
     # 1. Features of both cuts, as built by transfer_time
     for suffix in ("", "_conservative"):
-        pd.read_parquet(paths.processed / f"transfer_features_{paths.dataset}{suffix}.parquet").to_parquet(
-            out / f"features{suffix}.parquet", index=False)
+        source = paths.processed / f"transfer_features_{paths.dataset}{suffix}.parquet"
+        if suffix and not source.exists():
+            continue  # only the conservative variant reads it
+        pd.read_parquet(source).to_parquet(out / f"features{suffix}.parquet", index=False)
     keys = pd.read_parquet(out / "features.parquet", columns=KEYS)
 
     # 2. Risk columns depend only on day d - 1, so one file serves both cuts
@@ -82,7 +86,8 @@ def export(cfg: dict) -> Path:
     # 3. Labels and mule outcomes from the case files (evaluation only; never joined as features)
     illicit = amlsim.load_alert_transactions(paths.dataset_dir, base)
     gt = pd.read_parquet(paths.dataset_processed / "ground_truth.parquet")
-    mules = gt[gt.is_mule_candidate]
+    # A reused mule counts once, with its first case, as in the daily evaluation
+    mules = gt[gt.is_mule_candidate].sort_values(["onset_day", "alert_id"]).drop_duplicates("acct_id").sort_index()
     labels = keys[["seq"]].assign(illicit=keys.seq.isin(illicit.tran_id).astype("int8"))
     labels["mule_illicit"] = (labels.illicit.astype(bool) & keys.orig_acct.isin(mules.acct_id)).astype("int8")
     labels.to_parquet(out / "labels.parquet", index=False)
@@ -92,6 +97,11 @@ def export(cfg: dict) -> Path:
                                                    "rows": len(keys)}, indent=1))
     print(f"{len(keys):,} transfers -> {out}")
     return out
+
+
+def run_name(cfg: dict, variant: str, dataset: str) -> str:
+    """Logged name of a variant's run; a dataset other than the main one is appended, as for the daily models."""
+    return f"{cfg['run_name']}_{variant}" + ("" if dataset == load_paths().dataset else f"_{dataset}")
 
 
 def load_rows(data: Path, cfg: dict, conservative: bool) -> pd.DataFrame:
@@ -152,7 +162,8 @@ def train(data: Path, cfg: dict, variant: str, out: Path) -> dict:
     commit, dirty = git_state()
     manifest = json.loads((data / "manifest.json").read_text())
     config = {k: v for k, v in cfg.items() if k not in ("variants", "groups")} | {
-        "variant": variant, "spec": spec, "feature_names": features, "run_name": f"{cfg['run_name']}_{variant}",
+        "variant": variant, "spec": spec, "feature_names": features, "dataset": manifest["dataset"],
+        "run_name": run_name(cfg, variant, manifest["dataset"]),
         "commit": commit, "dirty": dirty, "export_commit": manifest["commit"], "lightgbm_version": lgb.__version__}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=1))
     (out / "config.json").write_text(json.dumps(config, indent=1))

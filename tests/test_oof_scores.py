@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from earlymule.models import oof_scores
-from earlymule.models.oof_scores import assign_folds, train_fold
+from earlymule.models.oof_scores import assign_folds, linked_cases, train_fold
 
 
 def test_case_members_share_a_fold_and_every_account_has_one():
@@ -54,3 +54,10 @@ def test_fold_model_trains_without_its_fold_and_scores_only_it(tmp_path, monkeyp
     assert not seen["accts"] & set(accts[accts % 5 == 2])
     assert set(scores.acct_id) == set(accts[accts % 5 == 2]) and len(scores) == 8 * 5
     assert json.loads((tmp_path / "out" / "oof_fold2.json").read_text())["scored_rows"] == 40
+
+
+def test_cases_sharing_an_account_form_one_group():
+    """Cases 3-5 and 5-7 share accounts 30 and 50, so all three get group 3; case 9 keeps its own id."""
+    gt = pd.DataFrame({"acct_id": [30, 31, 30, 50, 50, 70, 90], "alert_id": [3, 3, 5, 5, 7, 7, 9]})
+    group = linked_cases(gt)
+    assert group.to_dict() == {30: 3, 31: 3, 50: 3, 70: 3, 90: 9}

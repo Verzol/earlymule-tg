@@ -308,6 +308,26 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 - Comparison 3 points the other way: with 5% of the cases labelled, the role-transition step catches fewer mules than LightGBM. The uncorrected interval lies below 0, but Holm's p is 0.10 and the gap comes mostly from G2 (−11.0 points, against −2.7 on G1 and +2.8 on G3), so this is not a result in the other direction either.
 - The role-transition step's lead over TGN with features is small (+1.4 points), and it reverses on G3. Comparison 4 has 69 mules, so its interval is wide.
 
+**Further evidence on the research questions, G1-G3 (2026-12-23, descriptive).** `python -m earlymule.analysis.research_questions` (saved scores, 3 seeds a draw, hierarchical case bootstrap, 10,000 resamples, no correction; tables and figures in `reports/figures/research_questions/`). Outside the pre-registered family and computed after its results were known, so it qualifies the verdicts above and does not change them.
+
+| Difference [95% interval] | Before forwarding, K = 10 (points) | PR-AUC | Recall@10 (points) | Recall@100 (points) | Mean days gained before the first outflow |
+|---|---|---|---|---|---|
+| TGN with features - GraphSAGE | +3.2 [+1.1, +5.3] | +0.016 [+0.003, +0.030] | +3.5 [+1.7, +5.3] | -1.1 [-2.9, +0.7] | +0.11 [+0.04, +0.19] |
+| TGN with features - LightGBM | -1.1 [-3.1, +1.0] | -0.149 [-0.164, -0.134] | -4.3 [-6.1, -2.5] | -6.9 [-10.1, -3.5] | -0.02 [-0.09, +0.05] |
+| Role transition - TGN with features | +1.4 [-0.1, +2.9] | +0.007 [-0.002, +0.016] | +0.2 [-0.8, +1.3] | +2.9 [+1.6, +4.3] | +0.04 [-0.00, +0.08] |
+| Role transition - LightGBM | +0.3 [-1.7, +2.2] | -0.142 [-0.157, -0.127] | -4.1 [-5.7, -2.3] | -4.0 [-6.5, -1.4] | +0.02 [-0.04, +0.08] |
+
+- Temporal against static graph: with the same 72 features the TGN is ahead of GraphSAGE at 5, 10 and 20 alerts a day (+5.6, +3.2, +2.2 points, intervals above 0) and on PR-AUC, not at 50 alerts or on Recall@50 to @200.
+- LightGBM is level with the graph models on detection before forwarding and clearly ahead on every ranking metric (PR-AUC 0.635 against 0.493, 0.486 and 0.470).
+- The role transition adds 2 to 3 points of Recall@50 to @200 over the TGN with features and 3.7 [+0.4, +7.2] points on cycle mules; the other four typologies show no difference. Two signals among many uncorrected comparisons.
+- Earlier detection: 84% of the detected mules are alerted on their onset day by LightGBM and by the role-transition step (82% TGN with features, 81% GraphSAGE), so the median time to detect is 0 for every model.
+
+**Mechanisms and cases (2026-12-23, descriptive).** `python -m earlymule.analysis.question_mechanisms` (same draws, seeds and bootstrap; `groups.csv`, `group_contrasts.csv`, `alert_timing.csv`, `label_scarcity.csv` in the same folder) and `python -m earlymule.analysis.case_study` (`reports/figures/case_study/`).
+- Where the temporal graph helps: in the quartile of mules with the most transfers in the last 30 days the TGN with features catches 62.3% and GraphSAGE 53.9% (+8.4 [+2.9, +14.1]), 7.0 points [+1.0, +13.5] more than its gain on the other mules. The gain is also larger for mules with the longest history before the 30-day window, as a memory would predict, but that contrast is not shown (+2.9 [-2.2, +8.4]).
+- When the first alert comes: on the moderate level 57% to 65% of the counted mules are first alerted on the day of their first outflow, one day too late (15% to 19% on G1-G3). The role transition against the TGN with features is -5.3 [-9.0, -1.9] points on the moderate level and +4.8 [+1.3, +8.4] on the hard level: no consistent effect where there is room to be earlier.
+- The role vectors are computed from the same 72 features the TGN head reads, so the role steps change the representation, not the information.
+- Cases: in the one with the largest lead of the role transition (account 466), LightGBM ranks the mule 5 to 8 during its case but had alerted it four days before onset on a legitimate transfer, and the cooldown blocked the alert that counts. The lead there comes from not alerting too early.
+
 **IBM AML HI-Small feasibility (2026-11-30).** `notebooks/kaggle/ibm_spike/spike.py`, Kaggle CPU `verzol/earlymule-ibm-spike`, on the public Kaggle copy of the data. A mule is an account that receives and then sends money inside one laundering attempt of `HI-Small_Patterns.txt`, as on AMLSim.
 
 - **Time span.** 5,078,345 transfers over 2022-09-01 to 09-18, with minute timestamps. The main period is 10 days (200,000 to 1.1 million transfers a day). The last 8 days hold 1,108 transfers, 655 of them laundering, so the trap is confirmed: in that tail, being active at all marks laundering. The 30-day windows, the 30-day cooldown and the 60/15/25 split cannot be used; the task would have to be redefined in hours.

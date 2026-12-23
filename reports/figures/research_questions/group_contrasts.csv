@@ -1,0 +1,4 @@
+group,value,difference,ci_low,ci_high
+transfers older than 30 days,3 most,0.0288,-0.0217,0.0836
+transfers in the last 30 days,4 most,0.0695,0.0104,0.1349
+upstream partner,known before,0.0359,-0.0234,0.1029

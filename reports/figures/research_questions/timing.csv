@@ -1,0 +1,9 @@
+model,alerted_on_onset_day,one_day_later,two_or_more_days_later,median_ttd,mean_ttd,median_lead_to_completion,mean_days_gained,ci_low,ci_high
+LightGBM,0.8404,0.0763,0.0833,0.0,0.3713,2.0,2.3795,,
+GraphSAGE,0.8082,0.0805,0.1112,0.0,0.4805,2.0,2.2458,,
+TGN + features,0.82,0.0808,0.0992,0.0,0.4577,2.0,2.3571,,
+Role transition,0.8408,0.0774,0.0818,0.0,0.371,2.0,2.3951,,
+TGN + features - GraphSAGE,,,,,,,0.1113,0.0415,0.1895
+TGN + features - LightGBM,,,,,,,-0.0224,-0.0892,0.05
+Role transition - TGN + features,,,,,,,0.038,-0.0042,0.0785
+Role transition - LightGBM,,,,,,,0.0156,-0.0436,0.0798

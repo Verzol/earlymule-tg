@@ -1,0 +1,13 @@
+level,model,mules,before the first outflow,on the day of the first outflow,"later, during the case",never during the case
+G1-G3,LightGBM,491,0.8228,0.1636,0.0,0.0136
+G1-G3,GraphSAGE,491,0.78,0.1887,0.0,0.0312
+G1-G3,TGN + features,491,0.8119,0.1704,0.0,0.0177
+G1-G3,Role transition,491,0.8255,0.1487,0.0,0.0258
+Moderate,LightGBM,176,0.1686,0.6477,0.0284,0.1553
+Moderate,GraphSAGE,176,0.1004,0.6174,0.0379,0.2443
+Moderate,TGN + features,176,0.1742,0.5663,0.0303,0.2292
+Moderate,Role transition,176,0.1212,0.5909,0.0322,0.2557
+Hard,LightGBM,154,0.1429,0.3658,0.0996,0.3918
+Hard,GraphSAGE,154,0.1385,0.329,0.1147,0.4177
+Hard,TGN + features,154,0.0714,0.3939,0.1277,0.4069
+Hard,Role transition,154,0.119,0.3615,0.1126,0.4069

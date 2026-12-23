@@ -1,0 +1,49 @@
+metric,model,value,ci_low,ci_high
+pr_auc,LightGBM,0.635,0.6006,0.6748
+pr_auc,GraphSAGE,0.4697,0.4386,0.5053
+pr_auc,TGN + features,0.4856,0.4496,0.5264
+pr_auc,Role transition,0.4927,0.4563,0.5332
+recall_at_10,LightGBM,0.5987,0.5545,0.6482
+recall_at_10,GraphSAGE,0.5211,0.4782,0.5692
+recall_at_10,TGN + features,0.5557,0.5071,0.61
+recall_at_10,Role transition,0.5581,0.5093,0.6128
+recall_at_20,LightGBM,0.7398,0.7,0.7833
+recall_at_20,GraphSAGE,0.6829,0.6418,0.7301
+recall_at_20,TGN + features,0.7049,0.6577,0.7584
+recall_at_20,Role transition,0.7031,0.6551,0.756
+recall_at_50,LightGBM,0.8605,0.8342,0.8887
+recall_at_50,GraphSAGE,0.8105,0.7749,0.8486
+recall_at_50,TGN + features,0.8083,0.7669,0.8539
+recall_at_50,Role transition,0.8306,0.7898,0.8734
+recall_at_100,LightGBM,0.9109,0.8908,0.9317
+recall_at_100,GraphSAGE,0.853,0.8212,0.8867
+recall_at_100,TGN + features,0.8421,0.8029,0.884
+recall_at_100,Role transition,0.8714,0.8371,0.9073
+recall_at_200,LightGBM,0.9386,0.9212,0.9558
+recall_at_200,GraphSAGE,0.8822,0.8535,0.9125
+recall_at_200,TGN + features,0.8703,0.8351,0.9071
+recall_at_200,Role transition,0.904,0.8744,0.9342
+pr_auc,TGN + features - GraphSAGE,0.016,0.0032,0.0298
+pr_auc,TGN + features - LightGBM,-0.1493,-0.1641,-0.1341
+pr_auc,Role transition - TGN + features,0.0071,-0.0016,0.0156
+pr_auc,Role transition - LightGBM,-0.1422,-0.1574,-0.1266
+recall_at_10,TGN + features - GraphSAGE,0.0346,0.0173,0.0526
+recall_at_10,TGN + features - LightGBM,-0.0429,-0.061,-0.0245
+recall_at_10,Role transition - TGN + features,0.0023,-0.008,0.0131
+recall_at_10,Role transition - LightGBM,-0.0406,-0.0574,-0.0229
+recall_at_20,TGN + features - GraphSAGE,0.022,0.005,0.0396
+recall_at_20,TGN + features - LightGBM,-0.0349,-0.0548,-0.0134
+recall_at_20,Role transition - TGN + features,-0.0018,-0.0119,0.0082
+recall_at_20,Role transition - LightGBM,-0.0367,-0.0568,-0.0152
+recall_at_50,TGN + features - GraphSAGE,-0.0022,-0.02,0.0161
+recall_at_50,TGN + features - LightGBM,-0.0522,-0.078,-0.0243
+recall_at_50,Role transition - TGN + features,0.0223,0.01,0.0342
+recall_at_50,Role transition - LightGBM,-0.0299,-0.0539,-0.0047
+recall_at_100,TGN + features - GraphSAGE,-0.0109,-0.0293,0.0073
+recall_at_100,TGN + features - LightGBM,-0.0689,-0.1011,-0.0352
+recall_at_100,Role transition - TGN + features,0.0294,0.0157,0.0425
+recall_at_100,Role transition - LightGBM,-0.0395,-0.0645,-0.0138
+recall_at_200,TGN + features - GraphSAGE,-0.012,-0.0269,0.0035
+recall_at_200,TGN + features - LightGBM,-0.0684,-0.098,-0.0369
+recall_at_200,Role transition - TGN + features,0.0338,0.0209,0.0458
+recall_at_200,Role transition - LightGBM,-0.0346,-0.0565,-0.0117

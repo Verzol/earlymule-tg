@@ -1,0 +1,5 @@
+k,LightGBM,GraphSAGE,TGN + features,Role transition,TGN + features - GraphSAGE difference,TGN + features - GraphSAGE ci_low,TGN + features - GraphSAGE ci_high,TGN + features - LightGBM difference,TGN + features - LightGBM ci_low,TGN + features - LightGBM ci_high,Role transition - TGN + features difference,Role transition - TGN + features ci_low,Role transition - TGN + features ci_high,Role transition - LightGBM difference,Role transition - LightGBM ci_low,Role transition - LightGBM ci_high
+5,0.7054,0.6606,0.7169,0.7176,0.0563,0.0283,0.0852,0.0115,-0.013,0.0359,0.0007,-0.0183,0.0201,0.0122,-0.0104,0.0353
+10,0.8228,0.78,0.8119,0.8255,0.0319,0.0112,0.0531,-0.0109,-0.0313,0.0095,0.0136,-0.0014,0.0285,0.0027,-0.017,0.0224
+20,0.8534,0.8262,0.8486,0.8608,0.0224,0.0027,0.0429,-0.0048,-0.0234,0.0139,0.0122,-0.002,0.0259,0.0075,-0.0098,0.0251
+50,0.8561,0.8486,0.8635,0.8622,0.0149,-0.0007,0.0301,0.0075,-0.0102,0.025,-0.0014,-0.0164,0.0137,0.0061,-0.0117,0.0236

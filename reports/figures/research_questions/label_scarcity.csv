@@ -1,0 +1,61 @@
+model,labelled_cases,seed,detected
+LightGBM,0.01,0,0.6647
+LightGBM,0.01,1,0.3179
+LightGBM,0.01,2,0.6416
+LightGBM,0.05,0,0.7803
+LightGBM,0.05,1,0.6705
+LightGBM,0.05,2,0.7746
+LightGBM,0.1,0,0.763
+LightGBM,0.1,1,0.6705
+LightGBM,0.1,2,0.7977
+LightGBM,0.25,0,0.7803
+LightGBM,0.25,1,0.7861
+LightGBM,0.25,2,0.815
+LightGBM,1.0,0,0.8208
+LightGBM,1.0,1,0.7977
+LightGBM,1.0,2,0.8092
+Role transition,0.01,0,0.1561
+Role transition,0.01,1,0.2775
+Role transition,0.01,2,0.6127
+Role transition,0.05,0,0.6416
+Role transition,0.05,1,0.6936
+Role transition,0.05,2,0.7399
+Role transition,0.1,0,0.7514
+Role transition,0.1,1,0.6474
+Role transition,0.1,2,0.7457
+Role transition,0.25,0,0.7572
+Role transition,0.25,1,0.7746
+Role transition,0.25,2,0.7977
+Role transition,1.0,0,0.8497
+Role transition,1.0,1,0.8382
+Role transition,1.0,2,0.8555
+TGN + features,0.01,0,0.5318
+TGN + features,0.01,1,0.3757
+TGN + features,0.01,2,0.6358
+TGN + features,0.05,0,0.7341
+TGN + features,0.05,1,0.6763
+TGN + features,0.05,2,0.7341
+TGN + features,0.1,0,0.7225
+TGN + features,0.1,1,0.6994
+TGN + features,0.1,2,0.7399
+TGN + features,0.25,1,0.7861
+TGN + features,0.25,2,0.8324
+TGN + features,0.25,0,0.7746
+TGN + features,1.0,0,0.8382
+TGN + features,1.0,1,0.8035
+TGN + features,1.0,2,0.8324
+STA-GT-inspired,0.01,1,0.2428
+STA-GT-inspired,0.01,2,0.659
+STA-GT-inspired,0.01,0,0.5376
+STA-GT-inspired,0.05,1,0.659
+STA-GT-inspired,0.05,2,0.7572
+STA-GT-inspired,0.05,0,0.7572
+STA-GT-inspired,0.1,1,0.6879
+STA-GT-inspired,0.1,2,0.711
+STA-GT-inspired,0.1,0,0.7399
+STA-GT-inspired,0.25,0,0.7572
+STA-GT-inspired,0.25,1,0.7803
+STA-GT-inspired,0.25,2,0.7688
+STA-GT-inspired,1.0,1,0.7688
+STA-GT-inspired,1.0,2,0.7861
+STA-GT-inspired,1.0,0,0.7283

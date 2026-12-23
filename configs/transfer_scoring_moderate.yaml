@@ -1,5 +1,5 @@
 # Transfer-time scoring on the moderate harder level (protocol section 13); everything else as transfer_scoring.yaml.
-# Run: python -m earlymule.models.transfer_lgbm export|train ... --config transfer_scoring_moderate.yaml
+# Run: python -m earlymule.models.transfer_lgbm --config transfer_scoring_moderate.yaml export|train ...
 base: transfer_scoring.yaml
 dataset: 80K-harder-moderate
 oof_scores: experiments/runs/oof_scores_80K-harder-moderate

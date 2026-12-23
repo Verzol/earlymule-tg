@@ -28,7 +28,8 @@ FAMILY_PATTERNS = [("cross_window", "_7d_over_30d$"), ("activity", r"^(n|amt)_(i
                    ("churn", "^new_(peers|share)_"), ("burstiness", "^burst_"), ("rapid_forward", "^fwd_"),
                    ("dwell", "^dwell_"), ("two_hop", "^(up_amt_in|down_amt_out)_"), ("entropy", "^ent_"),
                    ("recency", "^days_since_"), ("static", "^initial_deposit$"),
-                   ("counterparty", "^cp_")]  # earlymule.features.counterparty
+                   ("counterparty", "^cp_"),  # earlymule.features.counterparty
+                   ("partner_history", "^ph_")]  # earlymule.features.partner_history
 
 
 def family_of(col: str) -> str:

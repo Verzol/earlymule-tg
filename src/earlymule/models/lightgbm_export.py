@@ -9,9 +9,11 @@ run_meta.json to --out; test rows carry no labels, so evaluation runs locally wi
 python -m earlymule.evaluation.import_scores --from <out>.
 With --label-fraction F and --label-cases <csv> (python -m earlymule.data.label_fraction), only the training mules
 of a seeded share F of cases keep their label; the others become negatives or, with --unlabeled drop, leave training.
-With --counterparty <folder>, the counterparty family (features_cp_<split>.parquet) joins the features; run name ends _cp.
+With --counterparty <folder>, the counterparty family (features_cp_<split>.parquet) joins the features; run name gets _cp.
+With --partner-history <folder>, the partner-history family (features_ph_<split>.parquet) joins; run name gets _ph.
 Run: python -m earlymule.models.lightgbm_export --data <export folder> --ablation no_churn [--seed N] [--out DIR]
      [--label-fraction F --label-cases CSV [--unlabeled negative|drop]] [--counterparty <folder>]
+     [--partner-history <folder>]
 """
 
 from __future__ import annotations
@@ -69,21 +71,21 @@ def train_mask(label: pd.Series, rate: float, rng: np.random.Generator) -> np.nd
 
 
 def load_split(data: Path, split: str, deposit: pd.Series, mask: np.ndarray | None = None,
-               extra: Path | None = None) -> pd.DataFrame:
+               extra: dict[str, Path] | None = None) -> pd.DataFrame:
     """Rows of one split with their features and initial_deposit; rows and features are paired by position.
 
     Args:
         mask: optional row selection, applied before the deposit join to keep memory small.
-        extra: folder with features_cp_<split>.parquet (earlymule.features.counterparty) to append, same row order.
+        extra: feature prefix (cp, ph) -> folder with features_<prefix>_<split>.parquet to append, same row order.
     """
     # 1. Rows (labels where the export has them) and features, checked to be in the same order
     rows = pd.read_parquet(data / f"rows_{split}.parquet").drop(columns=["node"], errors="ignore")
     feats = pd.read_parquet(data / f"features_{split}.parquet")
-    if extra is not None:
-        cp = pd.read_parquet(extra / f"features_cp_{split}.parquet")
-        if len(cp) != len(feats) or not (cp[KEYS].to_numpy() == feats[KEYS].to_numpy()).all():
-            raise ValueError(f"features_cp_{split} is not in the order of features_{split}")
-        feats = pd.concat([feats, cp.drop(columns=KEYS)], axis=1)
+    for prefix, folder in (extra or {}).items():
+        more = pd.read_parquet(folder / f"features_{prefix}_{split}.parquet")
+        if len(more) != len(feats) or not (more[KEYS].to_numpy() == feats[KEYS].to_numpy()).all():
+            raise ValueError(f"features_{prefix}_{split} is not in the order of features_{split}")
+        feats = pd.concat([feats, more.drop(columns=KEYS)], axis=1)
     if len(rows) != len(feats) or not (rows[KEYS].to_numpy() == feats[KEYS].to_numpy()).all():
         raise ValueError(f"rows_{split} and features_{split} are not in the same order")
     if mask is not None:
@@ -109,6 +111,7 @@ def main() -> None:
     parser.add_argument("--shuffle-labels", action="store_true", help="permute the training labels (pipeline check)")
     parser.add_argument("--leave-out-typology", help="drop every training row of the mules of this typology")
     parser.add_argument("--counterparty", help="folder with features_cp_<split>.parquet to add (run name gets _cp)")
+    parser.add_argument("--partner-history", help="folder with features_ph_<split>.parquet to add (run name gets _ph)")
     args = parser.parse_args()
     if (args.label_fraction is not None or args.leave_out_typology) and args.label_cases is None:
         parser.error("--label-fraction and --leave-out-typology need --label-cases")
@@ -137,7 +140,7 @@ def main() -> None:
     # Same random draw as the full-label run of the seed, so the sample of true negatives is the same;
     # dropped mule rows (NaN) are never kept
     mask = train_mask(train_label, cfg["train_negative_rate"], np.random.default_rng(cfg["seed"])) & train_label.notna().to_numpy()
-    extra = Path(args.counterparty) if args.counterparty else None
+    extra = {p: Path(f) for p, f in [("cp", args.counterparty), ("ph", args.partner_history)] if f}
     frames = {"train": load_split(data, "train", deposit, mask, extra),
               "val": load_split(data, "val", deposit, extra=extra), "test": load_split(data, "test", deposit, extra=extra)}
     frames["train"]["label"] = train_label[mask].to_numpy()
@@ -156,7 +159,7 @@ def main() -> None:
     dataset = manifest["dataset"]
     suffix = "" if args.label_fraction is None else f"_lf{args.label_fraction:g}" + ("_drop" if args.unlabeled == "drop" else "")
     suffix += ("_shuffled" if args.shuffle_labels else "") + (f"_wo_{args.leave_out_typology}" if args.leave_out_typology else "")
-    suffix += "_cp" if extra is not None else ""
+    suffix += "".join(f"_{p}" for p in extra)
     run_name = f"{cfg['run_name']}_{args.ablation}{suffix}" + ("" if dataset == load_paths().dataset else f"_{dataset}")
     out = Path(args.out) if args.out else run_dir(run_name, cfg["seed"])
     out.mkdir(parents=True, exist_ok=True)

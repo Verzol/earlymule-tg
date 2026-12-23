@@ -33,7 +33,11 @@ def main() -> None:
     parser.add_argument("--first-id", type=int, default=1)
     parser.add_argument("--counterparty", action="store_true",
                         help="add the counterparty family (dataset verzol/earlymule-cp-features); kernels end -cp")
+    parser.add_argument("--partner-history", action="store_true",
+                        help="also add the partner-history family (same Kaggle dataset); kernels end -cpph")
     args = parser.parse_args()
+    if args.partner_history and not args.counterparty:
+        parser.error("--partner-history needs --counterparty")
 
     # 1. Jobs, main mode first; template notebook and its parameter cell
     jobs = [(f, m, s) for m in args.modes for f in args.fractions for s in args.seeds]
@@ -50,7 +54,8 @@ def main() -> None:
         name, kernel, sources = args.dataset + "-{k}", f"earlymule-lgbm-{draw}-" + "{k}", [export]
 
     if args.counterparty:
-        sources, kernel, name = [*sources, "verzol/earlymule-cp-features"], kernel + "-cp", name + "-cp"
+        end = "-cpph" if args.partner_history else "-cp"
+        sources, kernel, name = [*sources, "verzol/earlymule-cp-features"], kernel + end, name + end
     # 3. One folder per batch: notebook with its dataset and jobs, and CPU kernel metadata
     for k, start in enumerate(range(0, len(jobs), args.per_batch), start=args.first_id):
         batch = jobs[start:start + args.per_batch]
@@ -61,6 +66,8 @@ def main() -> None:
                                              f"COMMIT = {args.commit!r}"]
         if args.counterparty:
             nb["cells"][param_cell]["source"] += ["\nCOUNTERPARTY = True"]
+        if args.partner_history:
+            nb["cells"][param_cell]["source"] += ["\nPARTNER_HISTORY = True"]
         (folder / "lgbm_label_fraction.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False), encoding="utf-8")
         kid = kernel.format(k=k)
         meta = {"id": f"verzol/{kid}", "title": kid.replace("earlymule-", "EarlyMule ").replace("-", " "),  # slugs to id

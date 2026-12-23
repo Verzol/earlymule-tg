@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from earlymule.features.partner_history import FEATURES as PH
 from earlymule.features.point_in_time import snapshot_features
 from earlymule.models.lightgbm_export import feature_families, kept_features, load_split, train_mask
 from earlymule.models.tabular import load_config
@@ -19,11 +20,12 @@ def model_columns() -> list[str]:
 
 
 def test_every_feature_has_exactly_one_family():
-    """All 73 model features map to one family; the 13 families are all used; counterparty only comes with --counterparty."""
+    """All 73 model features map to one family; the 13 families are all used; the cp and ph families are opt-in."""
     cols = model_columns()
     family = feature_families(cols, CFG["families"])
-    assert len(cols) == 73 and set(family.values()) == set(CFG["families"]) - {"counterparty"}
+    assert len(cols) == 73 and set(family.values()) == set(CFG["families"]) - {"counterparty", "partner_history"}
     assert set(feature_families(["cp_src_fresh_max", "cp_in_recurring_share"], CFG["families"]).values()) == {"counterparty"}
+    assert set(feature_families(PH, CFG["families"]).values()) == {"partner_history"}
     with pytest.raises(ValueError):
         feature_families(cols + ["unknown_feature"], CFG["families"])
 
@@ -65,3 +67,18 @@ def test_load_split_pairs_rows_and_features(tmp_path):
     feats.iloc[::-1].to_parquet(tmp_path / "features_val.parquet")
     with pytest.raises(ValueError):
         load_split(tmp_path, "val", pd.Series([100.0, 200.0], index=[5, 6]))
+
+
+def test_load_split_appends_extra_families(tmp_path):
+    """Extra feature files join in the given order; one in another row order is refused."""
+    keys = pd.DataFrame({"acct_id": [5, 6], "snapshot": [3, 3]})
+    keys.assign(label=[0.0, 1.0], node=[0, 1]).to_parquet(tmp_path / "rows_val.parquet")
+    keys.assign(n_out_1d=[1.0, 2.0]).to_parquet(tmp_path / "features_val.parquet")
+    keys.assign(cp_a=[3.0, 4.0]).to_parquet(tmp_path / "features_cp_val.parquet")
+    keys.assign(ph_a=[5.0, 6.0]).to_parquet(tmp_path / "features_ph_val.parquet")
+    deposit, extra = pd.Series([100.0, 200.0], index=[5, 6]), {"cp": tmp_path, "ph": tmp_path}
+    out = load_split(tmp_path, "val", deposit, extra=extra)
+    assert out.columns.tolist()[3:] == ["n_out_1d", "cp_a", "ph_a", "initial_deposit"] and out.ph_a.tolist() == [5.0, 6.0]
+    keys.iloc[::-1].assign(ph_a=[6.0, 5.0]).to_parquet(tmp_path / "features_ph_val.parquet")
+    with pytest.raises(ValueError):
+        load_split(tmp_path, "val", deposit, extra=extra)

@@ -1,14 +1,16 @@
-"""Confirmatory family of protocol section 12 on the confirmation draws G1-G3.
+"""Confirmatory families of protocol section 12: round 1 on the draws G1-G3, round 2 on G4-G8.
 
 Per draw, each counted mule's detection before forwarding at K is averaged over the three seeds of each model and
 the two models are differenced per mule. A hierarchical case bootstrap resamples laundering cases within each
 draw and pools the draws weighted by their counted mules; two-sided bootstrap p-values get Holm's correction
-across the family. Better: Holm p < 0.05, positive pooled difference, positive in at least two of the three draws.
+across the family. Better: Holm p < 0.05, positive pooled difference, positive in at least two of the three draws
+(round 1) or four of the five (round 2); round 2 also calls the mirror case worse.
 The per-seed rule of section 6 is reported per draw alongside. Comparisons 1 and 4 are repeated against the
-local LightGBM run as a sensitivity row (outside the family, no correction).
+local LightGBM run as a sensitivity row (outside the family, no correction). Round 2 adds each comparison pooled over
+all eight draws, descriptive.
 Input: logged runs <run>_<draw> with detection_test.parquet (import_scores), ground truth and export of each draw.
-Output: experiments/runs/comparisons/confirmatory_k<K>.csv and _by_draw.csv.
-Run: python -m earlymule.evaluation.confirmatory [--k 10] [--n 10000] [--seed 0]
+Output: experiments/runs/comparisons/confirmatory[_round2]_k<K>.csv and _by_draw.csv.
+Run: python -m earlymule.evaluation.confirmatory [--round 2] [--k 10] [--n 10000] [--seed 0]
 """
 
 from __future__ import annotations
@@ -31,6 +33,10 @@ FAMILY = [("1 TGN with features vs LightGBM", "tgn_features", "lgbm_abl_full", N
           ("4 role-transition vs LightGBM, known upstream", "tgn_transition", "lgbm_abl_full", "known_upstream")]
 SENSITIVITY = [("1s TGN with features vs local LightGBM", "tgn_features", "lightgbm_daily", None),
                ("4s role-transition vs local LightGBM, known upstream", "tgn_transition", "lightgbm_daily", "known_upstream")]
+
+# Round 2 (pre-registered 2026-12-23): five draws no graph model had run on, three two-sided comparisons
+DRAWS_2 = [f"80K-earlymule-mule-g{g}" for g in range(4, 9)]
+FAMILY_2 = [("1 TGN with features vs GraphSAGE", "tgn_features", "graphsage", None), FAMILY[1], FAMILY[2]]
 
 
 def seed_tables(run: str, draw: str, k: int) -> dict[int, pd.DataFrame]:
@@ -90,10 +96,10 @@ def holm(p: list[float], m: int | None = None) -> list[float]:
 
 
 def run_comparison(name: str, a: str, b: str, subset: str | None, k: int, n: int, seed: int,
-                   subsets: dict[str, pd.Index]) -> tuple[dict, list[dict]]:
+                   subsets: dict[str, pd.Index], draws: list[str] = DRAWS) -> tuple[dict, list[dict]]:
     """Pooled result of one comparison and its per-draw rows (seed-averaged difference, per-seed rule)."""
     diffs, rows = {}, []
-    for draw in DRAWS:
+    for draw in draws:
         # 1. Seed tables of both models, optionally on a subset of mules
         ta, tb = seed_tables(a, draw, k), seed_tables(b, draw, k)
         if subset:
@@ -118,13 +124,46 @@ def run_comparison(name: str, a: str, b: str, subset: str | None, k: int, n: int
     return pooled, rows
 
 
+def verdict(row: pd.Series, n_draws: int) -> str:
+    """Round 2 rule: Holm p < 0.05 and the pooled sign in all draws but one at most."""
+    if not row.p_holm < 0.05:
+        return "not shown"
+    if row.difference > 0:
+        return "better" if row.draws_positive >= n_draws - 1 else "not shown"
+    return "worse" if row.draws_negative >= n_draws - 1 else "not shown"
+
+
+def second_round(k: int, n: int, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Verdict table of round 2 with the pooled eight-draw rows below it, and the per-draw table."""
+    pooled, by_draw = [], []
+    for draws, name_suffix in [(DRAWS_2, ""), (DRAWS + DRAWS_2, " (G1-G8, descriptive)")]:
+        for name, a, b, subset in FAMILY_2:
+            row, rows = run_comparison(name + name_suffix, a, b, subset, k, n, seed, {}, draws)
+            row["draws_negative"] = sum(r["difference"] < 0 for r in rows)
+            pooled.append(row | {"family": draws is DRAWS_2})
+            by_draw += rows if draws is DRAWS_2 else []
+    table = pd.DataFrame(pooled)
+    table.loc[table.family, "p_holm"] = holm(table.p[table.family].tolist())
+    table["verdict"] = [verdict(r, len(DRAWS_2)) if r.family else "" for r in table.itertuples()]
+    return table, pd.DataFrame(by_draw)
+
+
 def main() -> None:
     """Run the family and the sensitivity rows, apply Holm and the verdict rule, write and print the tables."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--n", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--round", type=int, default=1, choices=[1, 2])
     args = parser.parse_args()
+    if args.round == 2:
+        table, by_draw = second_round(args.k, args.n, args.seed)
+        out = load_paths().experiments / "runs" / "comparisons"
+        table.to_csv(out / f"confirmatory_round2_k{args.k}.csv", index=False)
+        by_draw.to_csv(out / f"confirmatory_round2_k{args.k}_by_draw.csv", index=False)
+        with pd.option_context("display.width", 200):
+            print(table.drop(columns=["a", "b", "subset"]).to_string(index=False), by_draw.to_string(index=False), sep="\n")
+        return
 
     # 1. Mules paid by a partner they knew before onset, per draw (comparison 4)
     paths = load_paths()

@@ -393,3 +393,41 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 - No graph model does better than LightGBM on the moderate level; TGN with features (`verzol/earlymule-conf-moderate-b`) is level with it: +1.1 [−5.1, +7.5], +3.4 [−2.3, +9.0], −2.8 [−7.4, +1.7] points. DyGFormer (`verzol/earlymule-dyg-moderate`, `-hard`; hard seed 2 ran out of host memory with three runs at once and was rerun alone) is below LightGBM on both levels, as on the main dataset. On the hard level (`verzol/earlymule-conf-hard-a`, `-b`, code `98331d6`) neither the role-transition step nor TGN with features beats LightGBM; TGN with features is below it on seeds 1 and 2 (−10.4 [−17.1, −4.6] and −6.5 [−12.7, −0.6] points). GraphSAGE and STA-GT-inspired (`conf-hard-d`) are level with LightGBM on the hard level (no seed separates them, differences −3.3 to +2.6 points). With scarce labels the role-transition step stays below LightGBM on both levels (`conf-moderate-c`, `conf-hard-d`): at 25% on moderate −2.8 [−8.4, +2.3], −4.0 [−8.7, +0.6], −11.4 [−16.8, −6.8] points (seed 2 collapses to 0.006); at 5% on hard +1.3, 0.0, −6.5 [−11.2, −2.0]; at 5% seed 2 on moderate −1.1 [−5.7, +3.4].
 - Counterparty features (`features/counterparty.py`, five `cp_*` columns: how many fresh receivers each sender paid in 7 days, share of fresh receivers, share of recurring senders, share of senders first seen within 90 days), added to the 72 LightGBM features (code `6894b10`, `verzol/earlymule-lgbm-{lf-1,moderate-1,hard-1}-cp`). Paired bootstrap, 10,000 resamples, K = 10, against LightGBM without them: main +8.7 [+4.6, +13.1], +11.0 [+6.5, +15.7], +9.8 [+5.8, +14.0] points; moderate +8.0 [+2.5, +13.6], +9.1 [+4.9, +13.5], +10.2 [+5.3, +15.3]; better on all seeds on both. Hard +3.3 [−0.7, +7.9], +0.7 [−2.1, +3.7], −0.7 [−5.1, +4.1]: not shown better. The features target the legitimate pass-through groups that outrank missed mules; on the hard level those groups cover 83% of regular accounts, so a sender paying fresh receivers is common there too. Exploratory (outside the confirmatory family). The same five columns in TGN with features (`tgn.py --counterparty`, code `6d40cd5`, `verzol/earlymule-tgn-cp-main`, `-moderate`): on the main dataset better than TGN with features on all seeds (+8.1 [+3.1, +13.0], +6.4 [+2.2, +10.7], +8.1 [+3.2, +12.9] points) and level with LightGBM with them (+1.2, −4.0, +0.6; no seed separates them). On moderate the runs are unstable (0.256, 0.085, 0.199): against TGN with features +6.3, −10.8 [−16.9, −5.3], +6.3 [+1.6, +11.5]; against LightGBM with them −0.6, −16.5 [−23.4, −9.9], −6.8 [−13.3, −0.5]. The gain from the counterparty family is carried by the features, not by the graph memory.
 
+## 13. Second confirmation round (pre-registered 2026-12-23)
+
+Written at the commit tagged `prereg-2026-12-23`, before any graph model runs on the draws below and before three of them are generated. Section 12 stays as it is: its verdicts are not replaced by this round, and both rounds are reported.
+
+**Why.** Section 12 did not include the temporal-against-static comparison of the first research question, which was only computed afterwards (+3.2 points [+1.1, +5.3]). Comparisons 2 and 3 of section 12 ended as "not shown" with intervals close to 0 (+1.4 [-0.1, +2.9]) and driven by one draw (-3.3 [-6.1, -0.5]). New draws can settle these without touching the first round.
+
+**Data.** Five draws of the main configuration, `80K-earlymule-mule-g4` to `-g8` (AMLSim seeds 4 to 8). G4 and G5 exist since 2026-11-24; what has been seen on them is the LightGBM export run with full labels and with 5% of cases, and the reference rows, so one side of comparison 3 is known there. No graph model has run on them. G6 to G8 are generated after the tag. A draw is only regenerated if the simulation or the label audit fails. The number of draws is fixed at five; none is added after a result is read.
+
+**Models.** The frozen configurations of section 12, three seeds, no tuning: TGN with features, GraphSAGE and the role-transition step with full labels; the role-transition step and LightGBM (`lightgbm_export`) with 5% of cases. LightGBM with full labels also runs, outside the family. Training code changed since section 12 only by options that stay off here.
+
+**Family.** Detection before forwarding at K = 10:
+1. TGN with features against GraphSAGE: does transfer order add to a static graph with the same features?
+2. Role-transition step against TGN with features.
+3. Role-transition step against LightGBM at 5% of labelled cases.
+
+**Statistic.** As in section 12: seed-averaged differences per mule, hierarchical case bootstrap with 10,000 resamples (seed 0), two-sided p-values, Holm over the three comparisons, on the five new draws only (`python -m earlymule.evaluation.confirmatory --round 2`, run once, after every run is imported).
+- **Better:** Holm p below 0.05, positive pooled difference, positive in at least four of the five draws.
+- **Worse:** the mirror case.
+- **Not shown:** otherwise.
+- Each comparison pooled over all eight draws is reported next to it as a description, without a verdict.
+
+**Power**, from the bootstrap errors of G1 to G3, if the true difference equals the one seen there, before Holm and without the spread between draws, so on the optimistic side: 97%, 65% and 84% for comparisons 1 to 3.
+
+**Readings fixed in advance.**
+
+| Comparison | Better | Worse | Not shown |
+|---|---|---|---|
+| 1 | The temporal graph detects earlier than a static graph, confirmed on new draws | The first-round lead is reversed | The first-round lead is not confirmed, and the thesis drops the claim |
+| 2 | The role transition adds information, by a small amount; the first round alone did not show it | The role transition hurts | Two rounds and eight draws do not show it; the pooled interval bounds the possible gain |
+| 3 | An advantage with scarce labels | The proposed model is worse than LightGBM with scarce labels | No evidence of an advantage, as after the first round |
+
+**Lost runs.** A run lost to memory or to the session limit is rerun at the same commit and seed. If a draw is incomplete on 2027-01-02, when experiments end, the comparisons use the complete draws and the missing draw is reported as a deviation.
+
+**Scoring at payment initiation on the moderate level (descriptive, fixed in advance).** On `80K-harder-moderate`, 57% to 65% of the counted mules are first alerted on the day of their first outflow, one day too late. The second task of section 10 scores each transfer just before it executes, so it can act on that day.
+- **Setting:** section 10 unchanged: LightGBM, H = 10 new accounts held a day with the threshold chosen on validation, 30-day cooldown, three seeds. Variants: sender only, full, and the strict no-shortcuts variant.
+- **One change:** a mule reused in a second case belongs to two cases, so the out-of-fold folds keep every group of cases linked by a shared account together. Early detection counts a reused mule's first case, as everywhere on the harder data.
+- **Comparison:** holds at H = 10 of the full variant against the end-of-day alerts at K = 10 of LightGBM (`lgbm_abl_full_80K-harder-moderate`), on the mules both cover, paired case bootstrap per seed; also on the mules that LightGBM first alerted on the day of their first outflow. No verdict.
+- **What it cannot say:** this task runs LightGBM only, so it shows whether scoring earlier in the day recovers the lost day, not whether the role transition helps.

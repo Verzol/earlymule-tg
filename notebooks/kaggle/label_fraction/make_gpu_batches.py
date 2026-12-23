@@ -11,6 +11,7 @@ for every graph model of the core set and 5% of cases for the role-transition st
 GraphSAGE, STA-GT; b: TGN with features), kernels
 verzol/earlymule-conf-<draw suffix>-<a|b>, folders batches_gpu/<draw>-<a|b>/; the draw's export carries its case map.
 80K-harder-moderate also gets part c (role-transition step at 25% of cases).
+With --second-round, a confirmation draw gets only the models of the second confirmation round (no STA-GT).
 With --dygformer, writes one DyGFormer batch for the dataset (kernel verzol/earlymule-dyg-<main or draw suffix>).
 Run: python notebooks/kaggle/label_fraction/make_gpu_batches.py --commit <sha> [--dataset <draw>] [--dygformer]
 Push: kaggle kernels push -p notebooks/kaggle/label_fraction/batches_gpu/<k>
@@ -87,6 +88,8 @@ def main() -> None:
     parser.add_argument("--dygformer", action="store_true", help="write the dataset's DyGFormer batch instead")
     parser.add_argument("--counterparty", action="store_true",
                         help="write the dataset's TGN-with-features batch with the counterparty family instead")
+    parser.add_argument("--second-round", action="store_true",
+                        help="confirmation batches without STA-GT (protocol section 12, second confirmation round)")
     args = parser.parse_args()
 
     # 1. Template notebook and its parameter cell
@@ -111,9 +114,11 @@ def main() -> None:
                    for k, stages in enumerate(BATCHES, start=1)}
     else:
         draw = args.dataset.rsplit("-", 1)[-1]  # e.g. g1
+        core = {part: [s for s in stages if s[0] != STAGT] for part, stages in CONFIRMATION.items()} \
+            if args.second_round else CONFIRMATION
         batches = {f"{args.dataset}-{part}": (stages, f"earlymule-conf-{draw}-{part}",
                                                f"EarlyMule conf {draw} {part}", [export])
-                   for part, stages in {**(HARDER if args.dataset.startswith("80K-harder") else CONFIRMATION),
+                   for part, stages in {**(HARDER if args.dataset.startswith("80K-harder") else core),
                                         **EXTRA.get(args.dataset, {})}.items()}
 
     # 3. One folder per batch: notebook with its dataset and stages, and GPU kernel metadata

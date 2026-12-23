@@ -4,7 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from earlymule.evaluation.confirmatory import hierarchical_bootstrap, holm, mule_differences, mule_means, two_sided_p
+from earlymule.evaluation.confirmatory import (hierarchical_bootstrap, holm, mule_differences, mule_means,
+                                               two_sided_p, verdict)
 
 
 def test_mule_means_and_differences():
@@ -34,3 +35,10 @@ def test_p_value_and_holm():
     assert two_sided_p(np.array([0.1, 0.2])) == 0.0
     assert holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
     assert holm([0.01, 0.04, 0.03], m=5) == pytest.approx([0.05, 0.12, 0.12])
+
+
+def test_round_two_verdict_needs_the_sign_in_all_draws_but_one():
+    """Better and worse mirror each other; three of five draws or a Holm p of 0.05 is not enough."""
+    row = lambda d, p, pos: pd.Series({"difference": d, "p_holm": p, "draws_positive": pos, "draws_negative": 5 - pos})  # noqa: E731
+    assert verdict(row(0.03, 0.01, 4), 5) == "better" and verdict(row(-0.03, 0.01, 1), 5) == "worse"
+    assert verdict(row(0.03, 0.01, 3), 5) == verdict(row(-0.03, 0.01, 2), 5) == verdict(row(0.03, 0.05, 5), 5) == "not shown"

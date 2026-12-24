@@ -434,3 +434,18 @@ Written at the commit tagged `prereg-2026-12-23`, before any graph model runs on
 - **One change:** a mule reused in a second case belongs to two cases, so the out-of-fold folds keep every group of cases linked by a shared account together. Early detection counts a reused mule's first case, as everywhere on the harder data.
 - **Comparison:** holds at H = 10 of the full variant against the end-of-day alerts at K = 10 of LightGBM (`lgbm_abl_full_80K-harder-moderate`), on the mules both cover, paired case bootstrap per seed; also on the mules that LightGBM first alerted on the day of their first outflow. No verdict.
 - **What it cannot say:** this task runs LightGBM only, so it shows whether scoring earlier in the day recovers the lost day, not whether the role transition helps.
+
+**Results of payment scoring on the moderate level (2026-12-24, descriptive).** `python -m earlymule.analysis.transfer_moderate --runs experiments/runs/kaggle/transfer_moderate`, 10,000 resamples; `reports/figures/transfer/moderate_{variants,comparisons}.csv`. Mean of 3 seeds, H = 10 against K = 10:
+
+| Rule | Held or alerted in time, mules both cover (174) | Of these, mules LightGBM first alerted on the day of their first outflow (112 / 115 / 115) | All mules (240) | Same-day mules (63) | PR-AUC over transfers | Legitimate held per 1,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| End-of-day LightGBM | 0.170 | 0 by definition | – | – | – | – |
+| Holds, sender only | 0.651 | 0.678 | 0.632 | 0.561 | 0.393 | 3.50 |
+| Holds, no shortcuts at all | 0.824 | 0.848 | 0.803 | 0.735 | 0.541 | 2.88 |
+| **Holds, full** | **0.879** | 0.912 | 0.861 | 0.804 | 0.736 | 2.86 |
+
+- Full variant against end-of-day alerts, seeds 0 / 1 / 2: +70.7 [+62.2, +78.3], +71.3 [+62.4, +79.3], +70.7 [+62.0, +78.4] points. It holds 9.6 new accounts a day on test (threshold from validation); 12.5% of the held transfers are illicit outflows of mules and 17.1% are illicit at all; 84.4% of the first illicit outflows are held themselves.
+- On the mules alerted one day too late, the full variant holds 92.9% [87.7, 97.3], 89.6% [83.1, 95.0] and 91.3% [85.1, 96.4] in time.
+- Computed afterwards: against the end-of-day LightGBM with counterparty features (0.262 on the same mules) the lead is +62.6, +62.1 and +60.3 points, all intervals above 0.
+- **Checks on the size of the gain** (computed afterwards, `experiments/logs/transfer_moderate_checks.log`). The place of a transfer within its day carries no signal (mean percentile 0.51 for illicit outflows of mules, 0.50 for pass-through middles and for normal transfers). What tells a mule from a legitimate pass-through middle at this moment is the payee: earlier payments to the same payee separate their transfers with ROC-AUC 0.96, because a pass-through group pays the same receivers in every episode and a mule pays a new one.
+- **Reading.** Most of the late day is recovered. Seeing the day's own transfers already gives 65.1%; the order and the payee add 22.8 points. The level depends on a regularity of the simulator (fixed receivers in the pass-through groups), so it is an upper bound and not an estimate for real data. Without the pair history, the new-partner columns, the amounts and the forwarding ratios the share is still 82.4%.

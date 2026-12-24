@@ -308,6 +308,8 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 - Comparison 3 points the other way: with 5% of the cases labelled, the role-transition step catches fewer mules than LightGBM. The uncorrected interval lies below 0, but Holm's p is 0.10 and the gap comes mostly from G2 (−11.0 points, against −2.7 on G1 and +2.8 on G3), so this is not a result in the other direction either.
 - The role-transition step's lead over TGN with features is small (+1.4 points), and it reverses on G3. Comparison 4 has 69 mules, so its interval is wide.
 
+- Partner-history features (`features/partner_history.py`, eight `ph_*` columns: age of the relation, shares of partners and of money over fresh or recurring relations, regularity of the schedule), added to LightGBM with the counterparty family (code `b7e6e12`, `verzol/earlymule-lgbm-{moderate,hard}-1-cpph`, 2026-12-23). Paired bootstrap, 10,000 resamples, K = 10, against LightGBM with the counterparty family: moderate +0.6 [-3.6, +5.0], +1.1 [-1.6, +4.0], +0.6 [-3.4, +4.8] points; hard -1.3 [-4.6, +1.8], -1.3 [-5.1, +2.2], +3.3 [0.0, +7.3]. Not shown better on either level, although grouped cross-validation on the decision rows had shown a small gain; this direction stops here.
+
 **Further evidence on the research questions, G1-G3 (2026-12-23, descriptive).** `python -m earlymule.analysis.research_questions` (saved scores, 3 seeds a draw, hierarchical case bootstrap, 10,000 resamples, no correction; tables and figures in `reports/figures/research_questions/`). Outside the pre-registered family and computed after its results were known, so it qualifies the verdicts above and does not change them.
 
 | Difference [95% interval] | Before forwarding, K = 10 (points) | PR-AUC | Recall@10 (points) | Recall@100 (points) | Mean days gained before the first outflow |
@@ -376,6 +378,7 @@ Per draw, seed-averaged difference in points (G1 / G2 / G3) and the seeds whose 
 |---|---|---|---|---|---|
 | LightGBM, full labels | 0.809 | 0.169 (0.159–0.182) | 0.84 | 0.143 (0.130–0.156) | 0.63 |
 | LightGBM, full labels, with counterparty features | 0.908 | 0.259 (0.250–0.267) | 0.82 | 0.154 (0.136–0.162) | 0.62 |
+| LightGBM, full labels, with counterparty and partner-history features | – | 0.267 (0.261–0.273) | 0.83 | 0.156 (0.149–0.169) | 0.64 |
 | LightGBM, 25% of cases | 0.794 | 0.127 (0.119–0.142) | 0.79 | – | – |
 | LightGBM, 5% of cases | 0.742 | 0.085 (0.062–0.125) | 0.62 | 0.054 (0.019–0.084) | 0.47 |
 | Role-transition step, full labels | 0.848 | 0.121 (0.080–0.148) | 0.71 | 0.119 (0.091–0.169) | 0.58 |

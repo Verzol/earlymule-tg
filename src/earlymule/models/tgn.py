@@ -12,6 +12,8 @@ account_loss in the config picks the account head's loss on the sampled rows: bc
 --label-fraction F with --label-cases CSV keeps the mule labels of a seeded share F of training cases
 (earlymule.data.label_fraction); the other training mules become negatives or, with --unlabeled drop, leave the loss.
 --leave-out-typology T (with --label-cases) drops every training row of the mules of typology T, as in lightgbm_export.
+sender_roles in the config (role or raw) adds a branch that reads the accounts behind the latest inflows: their role
+vectors at the scoring day (role) or an encoding of their plain features (raw, the control without roles).
 --counterparty DIR (with account_features) appends the cp_* columns of DIR/features_cp_<split>.parquet
 (earlymule.features.counterparty) to the row features; the run name gets _cp.
 Run: python -m earlymule.models.tgn --data <export folder> [--config tgn.yaml] [--seed N] [--out DIR] [--max-epochs N]
@@ -61,6 +63,12 @@ class Stream:
         self.msg = torch.as_tensor(np.c_[amount, e.dow / 6.0], dtype=torch.float, device=device)
         # Unscaled log1p amount, for models that sum amounts per account (daily GraphSAGE)
         self.log_amount = torch.as_tensor(e.log_amount.to_numpy(), dtype=torch.float, device=device)
+        # History of each ordered pair before the transfer's day, so same-day order never matters: earlier transfers
+        # and days since the first one (0 and 0 for a first payment)
+        pair = e.groupby(["src", "dst"], sort=False)
+        prior = pair.cumcount() - e.groupby(["src", "dst", "day"], sort=False).cumcount()
+        age = e.day - pair.day.transform("min")
+        self.pair = torch.as_tensor(np.c_[np.log1p(prior), np.log1p(age)], dtype=torch.float, device=device)
         self.last_day = int(e.day.max()) if len(e) else -1
         # Row range of each day: day d is rows start[d]:start[d + 1]
         self.start = np.searchsorted(e.day.to_numpy(), np.arange(self.last_day + 2))
@@ -79,11 +87,16 @@ class NeighborBuffer(LastNeighborLoader):
     of them, and which write wins is undefined on GPU; here the latest events by event id win, deterministically.
     """
 
+    def pairs(self, src, dst) -> tuple[torch.Tensor, torch.Tensor]:
+        """(neighbours, nodes) of a batch: both directions, one direction after the other."""
+        return torch.cat([src, dst]), torch.cat([dst, src])
+
     def insert(self, src, dst):
-        """Add transfers (src, dst) with the next event ids, as undirected neighbours."""
-        # 1. Both directions, with their event ids
-        neighbors, nodes = torch.cat([src, dst]), torch.cat([dst, src])
-        e_id = torch.arange(self.cur_e_id, self.cur_e_id + src.numel(), device=src.device).repeat(2)
+        """Add transfers (src, dst) with the next event ids."""
+        # 1. Node and neighbour of every entry, with the event ids
+        neighbors, nodes = self.pairs(src, dst)
+        e_id = torch.arange(self.cur_e_id, self.cur_e_id + src.numel(), device=src.device)
+        e_id = e_id.repeat(nodes.numel() // max(src.numel(), 1))
         self.cur_e_id += src.numel()
         # 2. Per node, newest events first; keep the first `size`
         perm = torch.argsort(e_id, descending=True, stable=True)
@@ -104,6 +117,14 @@ class NeighborBuffer(LastNeighborLoader):
         top, perm = all_e_id.topk(self.size, dim=-1)
         self.e_id[n_id] = top
         self.neighbors[n_id] = torch.gather(all_nb, 1, perm)
+
+
+class InflowBuffer(NeighborBuffer):
+    """The most recent `size` inflows of each account: neighbours are the senders only."""
+
+    def pairs(self, src, dst) -> tuple[torch.Tensor, torch.Tensor]:
+        """Receiver as the node, sender as its neighbour."""
+        return src, dst
 
 
 class FeatureScaler:
@@ -237,6 +258,42 @@ class GatedFusion(torch.nn.Module):
         return g * self.h_proj(h) + (1 - g) * self.u_proj(torch.cat([r, q], dim=-1))
 
 
+class SenderAttention(torch.nn.Module):
+    """Summary of the accounts behind the latest inflows of an account (roles of the senders).
+
+    Each inflow of the last `window` days becomes z = MLP([sender vector ; amount, weekday, age, pair history]).
+    The account's own vector asks which inflows matter (attention with two heads); a maximum over the inflows is kept
+    next to it, because one suspicious sender among many is enough. A sender without features that day (too few
+    transfers so far) gets a learned vector.
+    """
+
+    N_EDGE = 5
+
+    def __init__(self, own_dim: int, sender_dim: int, dim: int, window: int, heads: int = 2):
+        super().__init__()
+        self.window, self.heads, self.dim = window, heads, dim
+        self.unknown = torch.nn.Parameter(torch.zeros(sender_dim))
+        self.z = torch.nn.Sequential(Linear(sender_dim + self.N_EDGE, dim), torch.nn.ReLU(), Linear(dim, dim), torch.nn.ReLU())
+        self.query, self.key, self.value = Linear(own_dim, dim), Linear(dim, dim), Linear(dim, dim)
+        self.out = torch.nn.Sequential(Linear(2 * dim, dim), torch.nn.ReLU())
+
+    def forward(self, own: torch.Tensor, senders: torch.Tensor, known: torch.Tensor, edge: torch.Tensor,
+                mask: torch.Tensor) -> torch.Tensor:
+        """own [B, own_dim], senders [B, S, sender_dim], known and mask [B, S] (bool), edge [B, S, N_EDGE] -> [B, dim].
+
+        Slots with mask False (no inflow, or older than the window) have no influence; an account without any gets 0
+        before the output layer.
+        """
+        b, s = mask.shape
+        z = self.z(torch.cat([torch.where(known.unsqueeze(-1), senders, self.unknown), edge], dim=-1))
+        split = lambda v: v.view(b, -1, self.heads, self.dim // self.heads).transpose(1, 2)  # noqa: E731
+        att = (split(self.query(own).unsqueeze(1)) @ split(self.key(z)).transpose(2, 3)) / (self.dim // self.heads) ** 0.5
+        att = torch.softmax(att.masked_fill(~mask.view(b, 1, 1, s), -1e9), dim=-1)
+        mixed = (att @ split(self.value(z) * mask.unsqueeze(-1))).transpose(1, 2).reshape(b, self.dim)
+        peak = (z * mask.unsqueeze(-1)).amax(1)  # z >= 0, so empty slots never win over a real inflow
+        return self.out(torch.cat([mixed, peak], dim=-1))
+
+
 class TGNAccount(torch.nn.Module):
     """TGN memory and attention embedding with a link head and an account head (mule logit).
 
@@ -248,12 +305,20 @@ class TGNAccount(torch.nn.Module):
       transition (a TransitionEncoder, needs role): the head also reads the transition vector q (role transition);
       fusion (a GatedFusion, needs both and the graph): the head reads the gated mix of the graph embedding and
         [r ; q] instead of the three side by side (full EarlyMule-TG).
+    senders adds the summary of the accounts behind the latest inflows (SenderAttention). A sender is described by the
+    same role and transition encoders as the scored account, or by sender_mlp on its plain features when there is no
+    role encoder.
     """
 
     def __init__(self, num_nodes: int, deposit: torch.Tensor, dim: int, neighbors: int, device, n_features: int = 0,
                  use_graph: bool = True, role: RoleEncoder | None = None, transition: TransitionEncoder | None = None,
-                 fusion: GatedFusion | None = None):
+                 fusion: GatedFusion | None = None, senders: str | None = None, sender_slots: int = 16,
+                 sender_window: int = 30, sender_dim: int = 32):
         super().__init__()
+        if senders == "role" and not (transition and not transition.temporal and not fusion):
+            raise ValueError("sender roles need the role and transition encoders, without lag or fusion")
+        if senders == "raw" and (role or not n_features):
+            raise ValueError("raw sender features need account features and no role encoder")
         if (transition and not role) or (fusion and not (transition and use_graph)):
             raise ValueError("transition needs the role encoder; fusion needs the transition encoder and the graph")
         self.use_graph = use_graph
@@ -270,17 +335,29 @@ class TGNAccount(torch.nn.Module):
             head_in = (dim if use_graph else 0) + 1 + role.dim + (transition.dim if transition else 0) + role.n_rest
         else:
             head_in = (dim if use_graph else 0) + 1 + n_features
+        self.senders = None
+        if senders:
+            vec = role.dim + transition.dim if senders == "role" else 2 * sender_dim
+            self.sender_mlp = None if senders == "role" else torch.nn.Sequential(
+                Linear(n_features, vec), torch.nn.ReLU(), Linear(vec, vec), torch.nn.ReLU())
+            self.senders = SenderAttention(vec, vec, 2 * sender_dim, sender_window)
+            head_in += self.senders.dim
         self.head = torch.nn.Sequential(Linear(head_in, dim), torch.nn.ReLU(), Linear(dim, 1))
         self.register_buffer("deposit", deposit)
         self.to(device)
         if use_graph:
             self.buffer = NeighborBuffer(num_nodes, size=neighbors, device=device)
+        if self.senders is not None:
+            self.inflows = InflowBuffer(num_nodes, size=sender_slots, device=device)
+            self._row = torch.full((num_nodes,), -1, dtype=torch.long, device=device)
 
     def reset(self):
         """Empty memory and neighbours: every pass starts at day 0."""
         if self.use_graph:
             self.memory.reset_state()
             self.buffer.reset_state()
+        if self.senders is not None:
+            self.inflows.reset_state()
 
     def detach(self):
         """Cut the memory's gradient history after a training step."""
@@ -305,18 +382,60 @@ class TGNAccount(torch.nn.Module):
     def observe(self, rows: slice, stream: Stream):
         """Add one day's transfers to memory and neighbours."""
         src, dst = stream.src[rows], stream.dst[rows]
+        if src.numel() and self.senders is not None:
+            self.inflows.insert(src, dst)
         if src.numel() == 0 or not self.use_graph:
             return
         self.memory.update_state(src, dst, stream.t[rows], stream.msg[rows])
         self.buffer.insert(src, dst)
 
-    def score(self, nodes: torch.Tensor, stream: Stream, x: torch.Tensor | None = None) -> torch.Tensor:
-        """Mule logit of each node at the end of the current day; x = the rows' features when the head takes them."""
+    def describe(self, x: torch.Tensor) -> torch.Tensor:
+        """Vector of an account in the sender branch: [r ; q] of the shared encoders, or the MLP of its features."""
+        if self.sender_mlp is not None:
+            return self.sender_mlp(x)
+        r = self.role(x)[0]
+        return torch.cat([r, self.transition(r, self.role.per_window)], dim=-1)
+
+    def read_senders(self, nodes: torch.Tensor, stream: Stream, day: int, table: tuple) -> tuple:
+        """Sender vectors, known flags, edge inputs and mask of the latest inflows of each node at the end of `day`.
+
+        Args:
+            table: (nodes, features) of every account with features that day; other senders are unknown.
+        """
+        # 1. Latest inflows inside the window
+        sender, e_id = self.inflows.neighbors[nodes], self.inflows.e_id[nodes]
+        safe = e_id.clamp(min=0)
+        age = day - stream.t[safe]
+        mask = (e_id >= 0) & (age < self.senders.window)
+        # 2. Rows of the senders in today's table; each sender is encoded once
+        self._row[table[0]] = torch.arange(table[0].numel(), device=nodes.device)
+        row = torch.where(mask, self._row[torch.where(mask, sender, 0)], -1)  # empty slots hold garbage ids
+        self._row[table[0]] = -1
+        known = row >= 0
+        uniq, inverse = torch.unique(row[known], return_inverse=True)
+        vectors = nodes.new_zeros((*row.shape, self.senders.unknown.numel()), dtype=torch.float)
+        if uniq.numel():
+            vectors[known] = self.describe(table[1][uniq])[inverse]
+        # 3. The transfer itself: amount, weekday, age, and the pair's history before it
+        edge = torch.cat([stream.msg[safe], (age / self.senders.window).unsqueeze(-1), stream.pair[safe]], dim=-1)
+        return vectors, known, edge * mask.unsqueeze(-1), mask
+
+    def score(self, nodes: torch.Tensor, stream: Stream, x: torch.Tensor | None = None, day: int | None = None,
+              table: tuple | None = None) -> torch.Tensor:
+        """Mule logit of each node at the end of the current day; x = the rows' features when the head takes them.
+
+        Args:
+            day, table: read by the sender branch only; the day, and (nodes, features) of all accounts with features
+                that day (default: the scored rows themselves).
+        """
         h = self.embed(nodes, stream) if self.use_graph else None
+        # The senders go through the shared encoders first, so role.last keeps the scored rows
+        inflow = self.read_senders(nodes, stream, day, table or (nodes, x)) if self.senders is not None else None
         deposit = self.deposit[nodes].unsqueeze(-1)
         if x is None or self.role is None:
             # 1. TGN alone, TGN with raw features, or the control without the graph
             parts = [p for p in (h, deposit, x) if p is not None]
+            own = self.describe(x) if inflow else None
         else:
             # 2. Role state, then transition, then gated fusion, each step on top of the previous one. With a temporal
             #    transition x is [x(t) ; x(t − δ)]: the lagged role is computed first, so role.last keeps day t
@@ -331,6 +450,9 @@ class TGNAccount(torch.nn.Module):
                 parts = [self.fusion(h, r, q), deposit, rest]
             else:
                 parts = [p for p in (h, deposit, r, q, rest) if p is not None]
+            own = torch.cat([r, q], dim=-1) if inflow else None
+        if inflow:
+            parts.append(self.senders(own, *inflow))
         return self.head(torch.cat(parts, dim=-1)).squeeze(-1)
 
 
@@ -451,7 +573,8 @@ def train_epoch(model, stream: Stream, train_rows: dict, last_day: int, cfg: dic
             if keep.any():
                 y = torch.as_tensor(label[keep], dtype=torch.float, device=nodes.device)
                 k = torch.as_tensor(keep, device=nodes.device)
-                loss = loss + acct_loss_fn(model.score(nodes[k], stream, None if x is None else x[k]), y)
+                logits = model.score(nodes[k], stream, None if x is None else x[k], d, (nodes, x))
+                loss = loss + acct_loss_fn(logits, y)
         if loss.requires_grad:
             opt.zero_grad()
             loss.backward()
@@ -474,7 +597,7 @@ def score_pass(model, stream: Stream, score_rows: dict[str, dict], last_day: int
             if d in rows:
                 nodes, label, acct, x = rows[d]
                 frame = pd.DataFrame({"acct_id": acct, "snapshot": d,
-                                      "score": model.score(nodes, stream, x).cpu().numpy()})
+                                      "score": model.score(nodes, stream, x, d).cpu().numpy()})
                 out[name].append(frame if label is None else frame.assign(label=label))
                 # Collapse check of the role branch on the validation rows: spread of r, window weights, gate
                 if name == "val" and getattr(model, "role", None) is not None and x is not None:
@@ -576,7 +699,8 @@ def main() -> None:
     transition = TransitionEncoder(cfg["role_dim"], temporal=bool(lag)) if cfg.get("role_transition") else None
     fusion = GatedFusion(cfg["dim"], cfg["role_dim"], cfg["dim"]) if cfg.get("gated_fusion") else None
     model = TGNAccount(len(nodes), deposit, cfg["dim"], cfg["neighbors"], device, scaler.width if scaler else 0,
-                       cfg.get("use_graph", True), role, transition, fusion)
+                       cfg.get("use_graph", True), role, transition, fusion, cfg.get("sender_roles"),
+                       cfg.get("sender_slots", 16), cfg.get("sender_window_days", 30), cfg.get("sender_dim", 32))
     opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
     best, best_epoch, best_state, epochs = -1.0, 0, None, []
     for epoch in range(1, cfg["max_epochs"] + 1):

@@ -353,3 +353,107 @@ def test_dropped_labels_stay_out_of_the_loss():
                        {"link_weight": 0.0, "train_negative_rate": 1.0}, opt,
                        np.random.default_rng(0), torch.Generator().manual_seed(0))
     assert np.isfinite(loss)
+
+
+def sender_model(kind: str) -> TGNAccount:
+    """Small model with the sender branch: role vectors of the senders, or their plain features."""
+    from earlymule.models.tgn import RoleEncoder, TransitionEncoder
+    torch.manual_seed(0)
+    role = RoleEncoder({"1d": [0], "7d": [1], "30d": [2]}, [3], dim=4) if kind == "role" else None
+    m = TGNAccount(NODES, torch.zeros(NODES), dim=8, neighbors=3, device="cpu", n_features=4, role=role,
+                   transition=TransitionEncoder(4) if role else None, senders=kind, sender_slots=3, sender_window=4,
+                   sender_dim=4)
+    with torch.no_grad():
+        m.senders.unknown += 0.7  # starts at 0; moved so that the test sees it
+    return m
+
+
+def sender_rows(days: int = 6, accounts=range(NODES)) -> tuple[pd.DataFrame, np.ndarray]:
+    """Scored rows with four random features, one per account and day."""
+    rows = pd.DataFrame([(a, d, a) for d in range(days) for a in accounts], columns=["acct_id", "snapshot", "node"])
+    return rows, np.random.default_rng(0).normal(size=(len(rows), 4)).astype(np.float32)
+
+
+def test_pair_history_counts_earlier_days_only():
+    """Same-day repeats do not count, so the history is the same for every order within the day."""
+    e = pd.DataFrame({"src": [1, 1, 1, 1], "dst": [2, 2, 2, 3], "day": [0, 4, 4, 5], "log_amount": [1.0, 2.0, 3.0, 4.0],
+                      "dow": [0, 4, 4, 5]})
+    pair = torch.expm1(Stream(e, 5, "cpu").pair)
+    np.testing.assert_allclose(pair.numpy(), [[0, 0], [1, 4], [1, 4], [0, 0]], atol=1e-5)
+
+
+def test_inflow_buffer_keeps_the_newest_senders():
+    """Only receivers get entries, and the newest inflows stay."""
+    from earlymule.models.tgn import InflowBuffer
+    buf = InflowBuffer(6, size=2, device="cpu")
+    buf.insert(torch.tensor([1, 2, 3]), torch.tensor([0, 0, 0]))
+    assert sorted(buf.neighbors[0].tolist()) == [2, 3] and sorted(buf.e_id[0].tolist()) == [1, 2]
+    assert (buf.e_id[1:] == -1).all()
+    buf.insert(torch.tensor([4]), torch.tensor([0]))
+    assert sorted(buf.e_id[0].tolist()) == [2, 3]
+
+
+@pytest.mark.parametrize("kind", ["role", "raw"])
+def test_sender_branch_ignores_the_future_and_same_day_order(kind):
+    """Day-5 scores do not move when later transfers change or when the stored rows are shuffled."""
+    m, e = sender_model(kind), events()
+    rows, x = sender_rows()
+    score = lambda ev: score_pass(m, Stream(ev, 3, "cpu"), {"s": rows_by_day(rows, "cpu", x)}, 5)["s"].score  # noqa: E731
+    full = score(e)
+    changed = e.assign(log_amount=np.where(e.day.gt(5), 99.0, e.log_amount), src=np.where(e.day.gt(5), 0, e.src))
+    np.testing.assert_allclose(full, score(changed), atol=1e-6)
+    np.testing.assert_allclose(full, score(e.sample(frac=1, random_state=1)), atol=1e-6)
+
+
+@pytest.mark.parametrize("kind", ["role", "raw"])
+def test_sender_branch_reads_senders_and_nothing_else(kind):
+    """Account 0 moves with the features of its sender inside the window, not with those of its receiver, of an old
+    sender or of a stranger."""
+    m = sender_model(kind).eval()
+    # Account 0: paid by 1 on day 5 and by 2 on day 0 (outside the 4-day window), pays 3; 4 and 5 are strangers
+    e = pd.DataFrame({"src": [2, 4, 1, 0], "dst": [0, 5, 0, 3], "day": [0, 4, 5, 5], "log_amount": [1.0, 2.0, 3.0, 4.0],
+                      "dow": [0] * 4})
+    rows, x = sender_rows()
+    at = lambda a, d: d * NODES + a  # noqa: E731
+    score = lambda v: score_pass(m, Stream(e, 5, "cpu"), {"s": rows_by_day(rows, "cpu", v)}, 5)["s"].score[at(0, 5)]  # noqa: E731
+    base = score(x)
+    for other, moves in [(1, True), (2, False), (3, False), (4, False)]:
+        v = x.copy()
+        v[at(other, 5)] += 2.0
+        assert (abs(score(v) - base) > 1e-6) == moves, other
+
+
+def test_sender_without_features_is_unknown():
+    """A sender that is not in the day's table gets the learned vector, and training reads the full table."""
+    m = sender_model("role").eval()
+    e = pd.DataFrame({"src": [1], "dst": [0], "day": [5], "log_amount": [3.0], "dow": [0]})
+    stream = Stream(e, 5, "cpu")
+    m.observe(slice(0, 1), stream)
+    x = torch.randn(2, 4)
+    alone = m.read_senders(torch.tensor([0]), stream, 5, (torch.tensor([0]), x[:1]))
+    full = m.read_senders(torch.tensor([0]), stream, 5, (torch.tensor([0, 1]), x))
+    assert alone[3].sum() == 1 and alone[1].sum() == 0 and full[1].sum() == 1
+    assert (m._row == -1).all()
+
+
+@pytest.mark.parametrize("kind", ["role", "raw"])
+def test_train_epoch_with_senders_gives_finite_loss(kind):
+    """One training pass runs, and the sender branch gets gradients."""
+    m = sender_model(kind)
+    rows, x = sender_rows(9, range(1, 6))
+    rows["label"] = (rows.acct_id == 1).astype(float)
+    before = m.senders.key.weight.clone()
+    opt = torch.optim.Adam(m.parameters(), lr=1e-3)
+    loss = train_epoch(m, Stream(events(), 8, "cpu"), rows_by_day(rows, "cpu", x), 8,
+                       {"link_weight": 1.0, "train_negative_rate": 0.5}, opt, np.random.default_rng(0),
+                       torch.Generator().manual_seed(0))
+    assert np.isfinite(loss) and loss > 0 and not torch.allclose(before, m.senders.key.weight)
+
+
+def test_sender_branch_needs_its_encoders():
+    """Role vectors of senders need the role and transition encoders; plain ones exclude them."""
+    from earlymule.models.tgn import RoleEncoder
+    role = RoleEncoder({"1d": [0], "7d": [1], "30d": [2]}, [3], dim=4)
+    for kwargs in ({"senders": "role"}, {"senders": "role", "role": role}, {"senders": "raw", "role": role}):
+        with pytest.raises(ValueError):
+            TGNAccount(NODES, torch.zeros(NODES), dim=8, neighbors=3, device="cpu", n_features=4, **kwargs)

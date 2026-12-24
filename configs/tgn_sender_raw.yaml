@@ -1,0 +1,9 @@
+# Control for tgn_sender: the same sender branch on the senders' plain 72 features, without role encoder, on top of the
+# TGN with features. The gap between the two is what the role view adds, as opposed to knowing the senders at all.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_raw.yaml [--seed N]
+base: tgn_features.yaml
+run_name: tgn_sender_raw
+sender_roles: raw
+sender_slots: 16
+sender_window_days: 30
+sender_dim: 32

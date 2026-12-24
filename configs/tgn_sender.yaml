@@ -1,0 +1,10 @@
+# Role-transition step plus the roles of the senders: the head also reads a summary of the accounts behind the latest
+# inflows, each described by the same role and transition encoders. No hand-made counterparty features.
+# Bars to beat: tgn_transition (does it add anything), tgn_features (research question 2), lgbm_abl_full.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender.yaml [--seed N]
+base: tgn_transition.yaml
+run_name: tgn_sender
+sender_roles: role
+sender_slots: 16           # latest inflows read per account
+sender_window_days: 30     # older inflows are ignored
+sender_dim: 32             # half the size of the sender summary

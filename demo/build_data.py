@@ -48,7 +48,7 @@ SUMMARY = [
     ("DyGFormer", {"main": "dygformer", "moderate": "dygformer_80K-harder-moderate",
                    "hard": "dygformer_80K-harder-hard"}),
 ]
-TIMELINE_DAYS = 30
+BEFORE, AFTER = 30, 6  # days shown before and after an alert
 
 
 def headline(metrics: dict | str, k: int) -> dict:
@@ -89,20 +89,32 @@ def outcome(day: int, acct: int, mules: pd.DataFrame, others: pd.Index) -> str:
     return "case_member" if acct in others else "normal"
 
 
-def timelines(tx: pd.DataFrame, illicit: set[int], alerts: pd.DataFrame) -> dict[str, list]:
-    """Transfers of each alerted account in the TIMELINE_DAYS days up to its alert day (day, peer, amount, out, illicit)."""
-    out = {}
-    first = alerts.groupby("acct_id").snapshot.min()
-    for acct, day in first.items():
-        # 1. Both sides of the account's transfers inside the window ending on the alert day
-        w = tx[(tx.day > day - TIMELINE_DAYS) & (tx.day <= day + 3)
-               & (tx.orig_acct.eq(acct) | tx.bene_acct.eq(acct))]
-        is_out = w.orig_acct.eq(acct)
-        # 2. Three days after the alert are kept so the site can show what the alert prevented
-        out[str(acct)] = [[int(d), int(p), round(float(a), 2), bool(o), int(s) in illicit]
-                          for d, p, a, o, s in zip(w.day, np.where(is_out, w.bene_acct, w.orig_acct), w.base_amt,
-                                                   is_out, w.seq)]
-    return out
+def alert_windows(alerts: pd.DataFrame) -> pd.DataFrame:
+    """Every (acct_id, day) within BEFORE days before to AFTER days after one of the account's alerts."""
+    w = pd.concat([alerts[["acct_id"]].assign(day=alerts.snapshot.astype("int64") + o) for o in range(-BEFORE, AFTER + 1)])
+    return w.drop_duplicates()
+
+
+def timelines(tx: pd.DataFrame, illicit: set[int], windows: pd.DataFrame) -> dict[str, list]:
+    """Transfers of each alerted account inside its alert windows: [day, peer, amount, out 0/1, illicit 0/1]."""
+    # 1. One row per account and transfer, from both sides
+    t = tx[tx.orig_acct.isin(windows.acct_id) | tx.bene_acct.isin(windows.acct_id)]
+    t = t.assign(bad=t.seq.isin(illicit).astype(int))
+    sides = pd.concat([t.rename(columns={"orig_acct": "acct_id", "bene_acct": "peer"}).assign(out=1),
+                       t.rename(columns={"bene_acct": "acct_id", "orig_acct": "peer"}).assign(out=0)])
+    # 2. Days after the alert are kept so the site can show what an alert would have stopped
+    sides = sides.merge(windows, on=["acct_id", "day"]).sort_values(["acct_id", "day", "seq"])
+    return {str(a): [[int(d), int(p), round(float(x)), int(o), int(b)]
+                     for d, p, x, o, b in zip(g.day, g.peer, g.base_amt, g.out, g.bad)]
+            for a, g in sides.groupby("acct_id")}
+
+
+def daily_ranks(scores: pd.DataFrame, windows: pd.DataFrame) -> dict[str, dict[str, int]]:
+    """Daily rank (1 = highest score) of each alerted account on the scored days of its alert windows."""
+    r = scores[["acct_id", "snapshot"]].assign(
+        rank=scores.groupby("snapshot").score.rank(ascending=False, method="first").astype(int)).rename(columns={"snapshot": "day"})
+    r = r.astype({"day": "int64"}).merge(windows, on=["acct_id", "day"]).sort_values(["acct_id", "day"])
+    return {str(a): {str(d): int(k) for d, k in zip(g.day, g["rank"])} for a, g in r.groupby("acct_id")}
 
 
 def build_dataset(key: str, log: pd.DataFrame, seed: int, k: int, cooldown: int) -> None:
@@ -120,6 +132,7 @@ def build_dataset(key: str, log: pd.DataFrame, seed: int, k: int, cooldown: int)
         scores = pd.read_parquet(run_folder(run, commit, seed) / "scores_test.parquet")
         alerts = daily_alerts(scores[["acct_id", "snapshot", "score"]], k, cooldown)
         alerts = alerts.assign(rank=alerts.groupby("snapshot").cumcount() + 1)
+        windows = alert_windows(alerts)
         days = {}
         for day, g in alerts.groupby("snapshot"):
             days[str(int(day))] = [{"acct": int(a), "rank": int(r), "score": round(float(s), 4),
@@ -132,7 +145,7 @@ def build_dataset(key: str, log: pd.DataFrame, seed: int, k: int, cooldown: int)
                           "typology": m.typology} for a, m in hit.iterrows()}
         doc = {"dataset": DATASETS[key], "model": label, "run": run, "commit": commit, "seed": seed, "k": k,
                "cooldown_days": cooldown, "days": days, "mules": facts,
-               "timelines": timelines(tx, illicit, alerts)}
+               "timelines": timelines(tx, illicit, windows), "ranks": daily_ranks(scores, windows)}
         name = "lgbm_cp" if "_cp" in run else "lgbm"
         (folder / f"{name}.json").write_text(json.dumps(doc, separators=(",", ":")))
         print(key, label, len(days), "days", len(doc["timelines"]), "accounts")

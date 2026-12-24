@@ -4,23 +4,34 @@ import { useEffect, useState } from 'react'
 import { Button } from '@arclux/arc-ui-react/Button'
 import { SegmentedControl } from '@arclux/arc-ui-react/SegmentedControl'
 import { Option } from '@arclux/arc-ui-react/Option'
+import { GLYPHS, type Glyph } from '../icons'
+import { curve } from '../curves'
+import { FlowCard, FlowRecord } from './flow'
 
-type Node = { id: string; x: number; y: number; label: string; kind: 'source' | 'mule' | 'exit' | 'normal' }
 type Move = { from: string; to: string; illicit: boolean }
 
-const NODES: Node[] = [
-  { id: 's1', x: 110, y: 70, label: 'Source', kind: 'source' },
-  { id: 's2', x: 110, y: 180, label: 'Source', kind: 'source' },
-  { id: 's3', x: 110, y: 290, label: 'Source', kind: 'source' },
-  { id: 'm', x: 480, y: 180, label: 'Mule', kind: 'mule' },
-  { id: 'e1', x: 850, y: 110, label: 'Exit', kind: 'exit' },
-  { id: 'e2', x: 850, y: 250, label: 'Exit', kind: 'exit' },
-  { id: 'n1', x: 300, y: 28, label: '', kind: 'normal' },
-  { id: 'n2', x: 660, y: 28, label: '', kind: 'normal' },
-  { id: 'n3', x: 300, y: 332, label: '', kind: 'normal' },
-  { id: 'n4', x: 660, y: 332, label: '', kind: 'normal' },
+const W = 960, H = 336
+const CORE = { x: 438, y: 104, size: 84 }
+const CARDS: { id: string; x: number; y: number; w: number; h: number; label: string; icon: Glyph }[] = [
+  { id: 's1', x: 10, y: 48, w: 130, h: 48, label: 'Source', icon: 'landmark' },
+  { id: 's2', x: 10, y: 122, w: 130, h: 48, label: 'Source', icon: 'landmark' },
+  { id: 's3', x: 10, y: 196, w: 130, h: 48, label: 'Source', icon: 'landmark' },
+  { id: 'e1', x: 820, y: 84, w: 130, h: 48, label: 'Exit', icon: 'logOut' },
+  { id: 'e2', x: 820, y: 160, w: 130, h: 48, label: 'Exit', icon: 'logOut' },
+  { id: 'n1', x: 240, y: 4, w: 130, h: 40, label: 'Customer', icon: 'person' },
+  { id: 'n2', x: 590, y: 4, w: 130, h: 40, label: 'Customer', icon: 'person' },
+  { id: 'n3', x: 240, y: 290, w: 130, h: 40, label: 'Customer', icon: 'person' },
+  { id: 'n4', x: 590, y: 290, w: 130, h: 40, label: 'Customer', icon: 'person' },
 ]
-const AT = Object.fromEntries(NODES.map((n) => [n.id, n]))
+// Every pair that ever transfers, drawn left to right; the last two numbers move the end on the mule off its middle
+const LINKS = ([['s1', 'm', 0, -14], ['s2', 'm', 0, 0], ['s3', 'm', 0, 14], ['n3', 'm', 0, 28], ['m', 'e1', -7, 0], ['m', 'e2', 7, 0],
+                ['m', 'n4', 28, 0], ['n1', 'n2', 0, 0], ['n3', 'n4', 0, 0]] as [string, string, number, number][]).map(([a, b, da, db]) => {
+  const box = (id: string) => (id === 'm' ? { x: CORE.x, y: CORE.y, w: CORE.size, h: CORE.size } : CARDS.find((c) => c.id === id)!)
+  const p = box(a), q = box(b)
+  const ends = [[p.x + p.w, p.y + p.h / 2 + da], [q.x, q.y + q.h / 2 + db]] as const
+  return { a, b, ends, d: curve(...ends[0], ...ends[1]) }
+})
+const linkOf = (m: Move) => LINKS.find((l) => (l.a === m.from && l.b === m.to) || (l.a === m.to && l.b === m.from))!
 
 // Transfers of each day: onset on day 2, first illicit outflow on day 4, case ends on day 5
 const DAYS: Move[][] = [
@@ -56,7 +67,7 @@ export function MuleFlow() {
   const alertDay = ALERT_DAY[scenario]
   const alerted = day >= alertDay
   const early = alertDay < FIRST_OUTFLOW
-  const muleActive = day >= ONSET
+  const held = (m: Move) => early && alerted && m.illicit && m.from === 'm'
   const moves = DAYS[day - 1]
 
   return (
@@ -73,53 +84,39 @@ export function MuleFlow() {
         </div>
       </div>
 
-      <svg viewBox="0 0 960 360" className="flow-svg" role="img"
+      <svg viewBox={`0 0 ${W} ${H}`} className="flow-svg" role="img"
            aria-label={`Day ${day}: ${alerted ? `alert raised on day ${alertDay}` : 'no alert yet'}`}>
-        {/* 2. Static links: every pair that ever transfers, drawn faint */}
-        {[...new Set(DAYS.flat().map((m) => `${m.from}-${m.to}`))].map((k) => {
-          const [a, b] = k.split('-').map((id) => AT[id])
-          return <line key={k} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="link" />
+        {/* 2. Every pair that ever transfers; the links of today stand out, held money in dashes */}
+        {LINKS.map((l) => {
+          const move = moves.find((m) => linkOf(m) === l)
+          return <path key={l.d} className={['dia-edge', move?.illicit ? 'mule' : '', move ? 'near' : '', move && held(move) ? 'held' : ''].join(' ')} d={l.d} />
         })}
-        {/* 3. Today's transfers as moving packets; illicit money in amber */}
+        {/* 3. Today's transfers; an alert in time stops the dirty money on its way out */}
         {moves.map((m, i) => {
-          const a = AT[m.from], b = AT[m.to]
-          const held = early && alerted && m.illicit && m.from === 'm'
-          return (
-            <g key={`${day}-${scenario}-${i}`}>
-              <line x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                    className={m.illicit ? (held ? 'link held' : 'link illicit') : 'link today'} />
-              {!reduce && (
-                <motion.circle r={m.illicit ? 8 : 5} className={m.illicit ? (held ? 'packet held' : 'packet illicit') : 'packet'}
-                               initial={{ cx: a.x, cy: a.y, opacity: 0 }}
-                               animate={{ cx: held ? (a.x + b.x) / 2 : b.x, cy: held ? (a.y + b.y) / 2 : b.y, opacity: [0, 1, 1, held ? 1 : 0.2] }}
-                               transition={{ duration: 1.4, delay: 0.15 * i, ease: 'easeInOut' }} />
-              )}
-            </g>
-          )
+          const l = linkOf(m)
+          return <FlowRecord key={`${day}-${scenario}-${i}`} d={l.d} kind={m.illicit ? 'mule' : 'raw'} reverse={l.a !== m.from}
+                             delay={0.15 * i} duration={1.4} to={held(m) ? 0.4 : 1} />
         })}
         {/* 4. End-of-day scoring sweep */}
         {!reduce && (
-          <motion.rect key={`sweep-${day}-${scenario}`} y={0} width={3} height={360} className="sweep"
-                       initial={{ x: 0, opacity: 0 }} animate={{ x: 960, opacity: [0, 0.9, 0.9, 0] }}
-                       transition={{ duration: 0.9, delay: 1.5, ease: 'linear' }} />
+          <motion.rect key={`sweep-${day}-${scenario}`} y={0} width={2} height={H} className="sweep"
+                       initial={{ x: 0, opacity: 0 }} animate={{ x: W, opacity: [0, 0.7, 0.7, 0] }}
+                       transition={{ duration: 0.9, delay: 1.6, ease: 'linear' }} />
         )}
-        {/* 5. Accounts; the mule turns amber at onset and gets a red ring once alerted */}
-        {NODES.map((n) => (
-          <g key={n.id} transform={`translate(${n.x} ${n.y})`}>
-            {n.kind === 'mule' && alerted && (
-              <motion.circle r={44} className="alert-ring" initial={{ scale: 0.6, opacity: 0 }}
-                             animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.4 }} />
-            )}
-            <circle r={n.kind === 'mule' ? 30 : n.kind === 'normal' ? 9 : 16}
-                    className={`node ${n.kind}${n.kind === 'mule' && muleActive ? ' active' : ''}`} />
-            {n.label && <text y={n.kind === 'mule' ? 56 : 34} className="node-label">{n.label}</text>}
-          </g>
-        ))}
+        {/* 5. Accounts; the mule turns orange when dirty money arrives and red once alerted */}
+        {CARDS.map(({ id, ...card }) => <g key={id} className="flow-card"><FlowCard {...card} /></g>)}
+        <g className={['flow-core', day >= ONSET ? 'active' : '', alerted ? 'alerted' : ''].join(' ')}>
+          <rect className="dia-card" x={CORE.x} y={CORE.y} width={CORE.size} height={CORE.size} rx={20} />
+          <circle className="dia-ring" cx={CORE.x + CORE.size / 2} cy={CORE.y + CORE.size / 2} r={25} />
+          <svg className="dia-icon" x={CORE.x + 31} y={CORE.y + 31} width={22} height={22} aria-hidden="true" dangerouslySetInnerHTML={{ __html: GLYPHS.person }} />
+          <text className="dia-label mid" x={CORE.x + CORE.size / 2} y={CORE.y + CORE.size + 21}>Mule</text>
+        </g>
+        {LINKS.flatMap((l) => l.ends.map(([x, y], i) => ((i ? l.b : l.a) === 'm' ? null : <circle key={`${l.d}-${i}`} className="dia-port" cx={x} cy={y} r={3} />)))}
         {alerted && (
-          <g transform={`translate(${AT.m.x + 52} ${AT.m.y - 52})`}>
-            <rect width={176} height={30} rx={4} className={early ? 'badge early' : 'badge late'} />
-            <text x={10} y={20} className="badge-text">Alert on day {alertDay}{early ? ' · in time' : ' · too late'}</text>
-          </g>
+          <motion.g key={scenario} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+            <rect x={390} y={64} width={180} height={28} rx={8} className={early ? 'badge early' : 'badge late'} />
+            <text x={480} y={83} className="badge-text">Alert on day {alertDay}, {early ? 'in time' : 'too late'}</text>
+          </motion.g>
         )}
       </svg>
 

@@ -8,6 +8,8 @@ import { CommandPalette } from '@arclux/arc-ui-react/CommandPalette'
 import { CommandItem } from '@arclux/arc-ui-react/CommandItem'
 import { Logo } from './components/Logo'
 import { Overview } from './pages/Overview'
+import { Background } from './pages/Background'
+import { Questions } from './pages/Questions'
 import { Data } from './pages/Data'
 import { Eda } from './pages/Eda'
 import { Methodology } from './pages/Methodology'
@@ -19,6 +21,8 @@ import { Limitations } from './pages/Limitations'
 // Pages in reading order; each belongs to one sidebar group
 const PAGES = [
   { path: 'overview', title: 'Overview', icon: 'layout-dashboard', group: 'story', Component: Overview },
+  { path: 'background', title: 'Background', icon: 'book-open', group: 'story', Component: Background },
+  { path: 'questions', title: 'Research questions', icon: 'circle-help', group: 'story', Component: Questions },
   { path: 'data', title: 'Data', icon: 'database', group: 'story', Component: Data },
   { path: 'eda', title: 'Exploratory analysis', icon: 'chart-scatter', group: 'story', Component: Eda },
   { path: 'method', title: 'Methodology', icon: 'list-checks', group: 'method', Component: Methodology },
@@ -45,7 +49,6 @@ export default function App() {
   const [present, setPresent] = useState(false)
   const [search, setSearch] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
-
   useEffect(() => {
     const onHash = () => setIndex(pageFromHash())
     window.addEventListener('hashchange', onHash)
@@ -87,48 +90,44 @@ export default function App() {
 
   return (
     <div className={collapsed ? 'shell collapsed' : 'shell'}>
-      {/* 1. Sidebar: logo, pages by group, thesis note; collapsed it becomes a rail of groups with fly-out menus */}
+      {/* 1. Sidebar: one layout for both states (as ARC Rail): the width animates, icons keep their place, labels
+             clip and fade. Expanded: group headings over their pages. Collapsed: one icon per group (the pages fold
+             away) and the group's pages in a fly-out on hover or focus, so nothing is listed twice */}
       <nav className="side" aria-label="Pages">
-        <a className="side-brand" href="#/overview" aria-label="EarlyMule TG overview"><Logo compact={collapsed} /></a>
-        {collapsed ? (
-          <div className="side-rail">
-            {GROUPS.map((g) => (
-              <div key={g.value} className="rail-group">
-                <button className={g.value === group ? 'rail-item active' : 'rail-item'} aria-haspopup="menu"
-                        onClick={() => go(PAGES.find((p) => p.group === g.value)!.path)}>
-                  <Icon name={g.icon} size="sm" /><span>{g.label}</span>
-                </button>
-                <div className="flyout" role="menu" aria-label={g.label}>
-                  <h4 className="flyout-head">{g.label}</h4>
-                  {PAGES.filter((p) => p.group === g.value).map((p) => (
-                    <a key={p.path} role="menuitem" href={`#/${p.path}`}
-                       className={p.path === path ? 'side-link active' : 'side-link'}>
-                      <Icon name={p.icon} size="sm" /><span>{p.title}</span>
-                    </a>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="side-scroll">
-            {GROUPS.map((g) => (
-              <section key={g.value}>
-                <h4 className="side-heading">{g.label}</h4>
+        <a className="side-brand" href="#/overview" aria-label="EarlyMule TG overview"><Logo /></a>
+        <div className="side-scroll">
+          {GROUPS.map((g) => (
+            <section key={g.value} className="side-group">
+              <button className={g.value === group ? 'side-group-row current' : 'side-group-row'} aria-haspopup="menu"
+                      tabIndex={collapsed ? undefined : -1}
+                      onClick={() => go(PAGES.find((p) => p.group === g.value)!.path)}>
+                <Icon name={g.icon} size="sm" /><span>{g.label}</span>
+              </button>
+              <div className="side-pages"><div>
                 {PAGES.filter((p) => p.group === g.value).map((p) => (
-                  <a key={p.path} href={`#/${p.path}`} className={p.path === path ? 'side-link active' : 'side-link'}>
+                  <a key={p.path} href={`#/${p.path}`} tabIndex={collapsed ? -1 : undefined}
+                     className={p.path === path ? 'side-link active' : 'side-link'}>
+                    <Icon name={p.icon} size="sm" /><span className="side-label">{p.title}</span>
+                  </a>
+                ))}
+              </div></div>
+              <div className="flyout" role="menu" aria-label={g.label}>
+                <h4 className="flyout-head">{g.label}</h4>
+                {PAGES.filter((p) => p.group === g.value).map((p) => (
+                  <a key={p.path} role="menuitem" href={`#/${p.path}`} tabIndex={collapsed ? undefined : -1}
+                     className={p.path === path ? 'side-link active' : 'side-link'}>
                     <Icon name={p.icon} size="sm" /><span>{p.title}</span>
                   </a>
                 ))}
-              </section>
-            ))}
-          </div>
-        )}
-        {!collapsed && <div className="side-foot">Bachelor thesis · 2027</div>}
+              </div>
+            </section>
+          ))}
+        </div>
+        <div className="side-foot"><span>Bachelor thesis · 2027</span></div>
         {/* Round toggle on the sidebar edge, halfway down */}
         <button className="side-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                onClick={() => setCollapsed(!collapsed)}>
-          <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} size="xs" />
+                aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+          <Icon name="chevron-left" size="xs" />
         </button>
       </nav>
 

@@ -12,12 +12,12 @@ export function LogoMark({ size = 32 }: { size?: number }) {
   )
 }
 
-// Mark with the name; the name hides when the sidebar is collapsed
-export function Logo({ compact = false }: { compact?: boolean }) {
+// Mark with the name; the sidebar clips the name when collapsed
+export function Logo() {
   return (
     <span className="logo">
       <LogoMark />
-      {!compact && <span className="logo-word">EarlyMule<span className="logo-tg">TG</span></span>}
+      <span className="logo-word">EarlyMule<span className="logo-tg">TG</span></span>
     </span>
   )
 }

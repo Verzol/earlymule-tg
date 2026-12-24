@@ -61,7 +61,9 @@ CONFIRMATION = {"a": [(TGN, "tgn_transition.yaml", None), (TGN, "tgn_transition.
 # 5% seed 2, lost to host RAM in part a (exit -9, three runs at once; ~1.5 h alone)
 # DyGFormer with the 72 features (protocol section 12 core set), full labels, three seeds
 DYGFORMER = [(DYG, "dygformer.yaml", None)]
-EXTRA = {"80K-harder-moderate": {"c": [(TGN, "tgn_transition.yaml", 0.25), (TGN, "tgn_transition.yaml", 0.05, [2])]}}
+# G4 seed 2 of TGN with features was lost to host RAM in part b (exit -9), rerun alone
+EXTRA = {"80K-harder-moderate": {"c": [(TGN, "tgn_transition.yaml", 0.25), (TGN, "tgn_transition.yaml", 0.05, [2])]},
+         "80K-earlymule-mule-g4": {"c": [(TGN, "tgn_features.yaml", None, [2])]}}
 # TGN with features plus the counterparty family, full labels ('cp' is resolved in the notebook)
 COUNTERPARTY = [(TGN, "tgn_features.yaml", None, None, ["--counterparty", "cp"])]
 MAIN = "80K-earlymule-mule"

@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from earlymule.analysis.error_analysis import known_upstream
+from earlymule.analysis.figure_style import thesis_style
 from earlymule.analysis.research_questions import MODELS, paired, per_mule
 from earlymule.config import load_paths, repo_root
 from earlymule.evaluation.compare import load_tables
@@ -84,9 +85,9 @@ def outcome(t: pd.DataFrame) -> pd.Series:
                                OUTCOMES[:3], OUTCOMES[3]), index=t.index)
 
 
-def timing_figure(path: Path, timing: pd.DataFrame, tr=lambda s: s) -> None:
+def timing_figure(path: Path, timing: pd.DataFrame, tr=lambda s: s, size=(10.5, 3.3), ncol: int = 4) -> None:
     """Stacked shares per model, one panel per dataset group."""
-    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.3), sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=size, sharey=True)
     for ax, (level, g) in zip(axes, timing.groupby("level", sort=False)):
         left = np.zeros(len(g))
         for name, colour in zip(OUTCOMES, COLOURS):
@@ -94,14 +95,17 @@ def timing_figure(path: Path, timing: pd.DataFrame, tr=lambda s: s) -> None:
             ax.barh([tr(m) for m in g.model], v, left=left, color=colour, edgecolor="white", lw=2, height=0.62, label=tr(name))
             for y, (x, w) in enumerate(zip(left, v)):
                 if w >= 7:
-                    ax.text(x + w / 2, y, f"{w:.0f}", ha="center", va="center", color="white" if colour == COLOURS[0] else "#0f172a")
+                    ax.text(x + w / 2, y, f"{w:.0f}", ha="center", va="center", color="white" if colour == COLOURS[0] else "#0f172a",
+                            fontsize="x-small" if w < 15 else None)
             left += v
-        ax.set(title=tr(level), xlim=(0, 100), xlabel=tr("Share of mules") + " (%)")
+        ax.set(title=tr(level), xlim=(0, 100))
+        ax.set_xticks([0, 50, 100])
         ax.spines[["top", "right", "left"]].set_visible(False)
         ax.tick_params(left=False)
+    axes[1].set_xlabel(tr("Share of mules") + " (%)")
     axes[0].invert_yaxis()
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=4, frameon=False)
-    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=ncol, frameon=False)
+    fig.tight_layout(rect=(0, 0.1 if ncol == 4 else 0.17, 1, 1))
     fig.savefig(path, dpi=200)
     plt.close(fig)
 
@@ -118,9 +122,9 @@ def scarcity_table(k: int) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def scarcity_figure(path: Path, table: pd.DataFrame, tr=lambda s: s) -> None:
+def scarcity_figure(path: Path, table: pd.DataFrame, tr=lambda s: s, size=(7.2, 4.2)) -> None:
     """Mean per model with the range over seeds, slightly shifted sideways so the ranges stay readable."""
-    fig, ax = plt.subplots(figsize=(7.2, 4.2))
+    fig, ax = plt.subplots(figsize=size)
     for i, (run, (_, colour, dash)) in enumerate(SCARCITY.items()):
         g = 100 * table[table.run.eq(run)].groupby("labelled_cases").detected.agg(["mean", "min", "max"])
         x = np.arange(len(g)) + 0.06 * (i - 1.5)
@@ -195,13 +199,15 @@ def main() -> None:
     timing.round(4).to_csv(out / "alert_timing.csv", index=False)
     timing_figure(out / "alert_timing.png", timing)
     if args.thesis:
-        timing_figure(Path(args.thesis) / "alert_timing.png", timing, lambda s: VIETNAMESE.get(s, s))
+        with thesis_style():
+            timing_figure(Path(args.thesis) / "alert_timing.png", timing, lambda s: VIETNAMESE.get(s, s), (6.3, 2.6), 2)
 
     scarcity = scarcity_table(args.k)
     scarcity.drop(columns="run").round(4).to_csv(out / "label_scarcity.csv", index=False)
     scarcity_figure(out / "label_scarcity.png", scarcity)
     if args.thesis:
-        scarcity_figure(Path(args.thesis) / "label_scarcity.png", scarcity, lambda s: VIETNAMESE.get(s, s))
+        with thesis_style():
+            scarcity_figure(Path(args.thesis) / "label_scarcity.png", scarcity, lambda s: VIETNAMESE.get(s, s), (4.8, 3.0))
     print(scarcity.groupby(["model", "labelled_cases"]).detected.mean().unstack().round(3).to_string(), flush=True)
 
     # 3. Role transition against the TGN on each harder level: is there a gain where alerts come late?

@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from earlymule.analysis.error_analysis import alert_kind, known_upstream
+from earlymule.analysis.figure_style import thesis_style
 from earlymule.config import load_paths, repo_root
 from earlymule.data import amlsim
 from earlymule.evaluation.early_detection import daily_alerts
@@ -91,7 +92,7 @@ def draw_case(axes, name: str, acct: int, day: int, tx: pd.DataFrame, ranks: dic
             s = side.groupby("day").amount.sum()
             top.bar(s.index, sign * s, color=colour, width=0.8, zorder=3 if illicit else 2)
     top.axhline(0, color="#334155", lw=0.8)
-    top.set_title(f"{tr(name)}\n({tr('account')} {acct})", fontsize=10.5)
+    top.set_title(f"{tr(name)}\n({tr('account')} {acct})", pad=16)
     top.set_ylabel(tr("Amount in / out"))
     for model, colour in SHOWN.items():
         r = ranks[model]
@@ -107,8 +108,8 @@ def draw_case(axes, name: str, acct: int, day: int, tx: pd.DataFrame, ranks: dic
             ax.axvline(x, color="#0f172a", lw=0.9, ls=":")
         # Labels lean away from each other, since milestones can be a day apart
         left = label in ("case starts", "alert")
-        top.annotate(tr(label), (x, 0.97), xycoords=("data", "axes fraction"), xytext=(-3 if left else 3, 0),
-                     textcoords="offset points", ha="right" if left else "left", va="top", fontsize=8)
+        top.annotate(tr(label), (x, 1), xycoords=("data", "axes fraction"), xytext=(-1 if left else 1, 2),
+                     textcoords="offset points", ha="right" if left else "left", va="bottom", fontsize="small")
     for ax in axes:
         ax.spines[["top", "right"]].set_visible(False)
 
@@ -131,14 +132,18 @@ def draw_subgraph(ax, edges: pd.DataFrame, focus: int, title: str, tr) -> None:
                for n, y in zip(g, np.linspace(0.6, -0.6, len(g)) if len(g) > 1 else [0.0])}
     for r in edges.itertuples():
         p, q = np.array(pos[r.src]), np.array(pos[r.dst])
-        ax.annotate("", q, p, arrowprops={"arrowstyle": "-|>", "color": "#c2410c", "lw": 1.5, "shrinkA": 17, "shrinkB": 17})
-        ax.text(*(p + 0.33 * (q - p)), f"{tr('day')} {r.day}\n{r.amount:.0f}", fontsize=8, ha="center", va="center",
-                bbox={"fc": "white", "ec": "none", "pad": 0.8})
+        ax.annotate("", q, p, arrowprops={"arrowstyle": "-|>", "color": "#c2410c", "lw": 1.5, "shrinkA": 13, "shrinkB": 13})
+        # Beside the arrow, a third of the way along, so labels of crossing arrows stay apart
+        side = np.array([-(q - p)[1], (q - p)[0]]) / np.hypot(*(q - p))
+        above = not (p[1] <= 0 and q[1] < p[1])  # arrows leaving the middle downwards are labelled below
+        side = side if (side[1] >= 0) == above else -side
+        at = 0.24 if abs((q - p)[1]) > 0.9 else 0.42
+        ax.text(*(p + at * (q - p) + 0.2 * side), f"{tr('day')} {r.day}\n{r.amount:.0f}", fontsize="small", ha="center", va="center")
     for n, (x, y) in pos.items():
-        ax.scatter(x, y, s=1000, color="#114a7e" if n == focus else "#e2e8f0", edgecolor="#334155", zorder=3)
-        ax.text(x, y, str(n), ha="center", va="center", fontsize=7.5, color="white" if n == focus else "#0f172a", zorder=4)
-    ax.set(xlim=(-1.3, 1.3), ylim=(-1.3, 1.3))
-    ax.set_title(title, fontsize=10.5)
+        ax.scatter(x, y, s=620, color="#114a7e" if n == focus else "#e2e8f0", edgecolor="#334155", zorder=3)
+        ax.text(x, y, str(n), ha="center", va="center", fontsize="x-small", color="white" if n == focus else "#0f172a", zorder=4)
+    ax.set(xlim=(-1.25, 1.25), ylim=(-1.0, 1.0))
+    ax.set_title(title)
     ax.axis("off")
 
 
@@ -204,26 +209,35 @@ def main() -> None:
 
     # 3. Three figures of two cases each, and the illicit subgraphs of a layered and a ring case
     names = list(cases)
-    for folder, tr in [(out, lambda s: s)] + ([(Path(args.thesis), lambda s: VIETNAMESE.get(s, s))] if args.thesis else []):
+    def draw(folder: Path, prefix: str, tr, cases_size, graph_size, ncol: int) -> None:
         for i, stem in enumerate(["caught", "missed", "false_alarms"]):
-            fig, axes = plt.subplots(2, 2, figsize=(10, 5.2), sharex="col")
+            fig, axes = plt.subplots(2, 2, figsize=cases_size, sharex="col")
             for j, name in enumerate(names[2 * i:2 * i + 2]):
                 draw_case(axes[:, j], name, *cases[name], ev, ranks, alerted, marks[name], tr)
+            for ax in axes[:, 1]:
+                ax.set_ylabel("")
+            fig.align_ylabels(axes[:, 0])
             handles = [Patch(color="#94a3b8", label=tr("legitimate")), Patch(color="#c2410c", label=tr("illicit"))]
             handles += [Line2D([], [], color=c, marker="o", ms=4, label=tr(m)) for m, c in SHOWN.items()]
-            handles += [Line2D([], [], ls="", marker="*", ms=12, color="white", markeredgecolor="#0f172a",
+            handles += [Line2D([], [], ls="", marker="*", ms=11, color="white", markeredgecolor="#0f172a",
                                label=tr("alerted by at least 2 of 3 runs"))]
-            fig.legend(handles=handles, loc="lower center", ncol=5, frameon=False, fontsize=9)
-            fig.tight_layout(rect=(0, 0.06, 1, 1))
-            fig.savefig(folder / f"{'case_' if folder != out else ''}{stem}.png", dpi=200)
+            fig.legend(handles=handles, loc="lower center", ncol=ncol, frameon=False)
+            fig.tight_layout(rect=(0, 0.06 if ncol == 5 else 0.11, 1, 1))
+            fig.savefig(folder / f"{prefix}{stem}.png", dpi=300)
             plt.close(fig)
-        fig, axes = plt.subplots(1, 2, figsize=(10, 4.8))
+        fig, axes = plt.subplots(1, 2, figsize=graph_size)
         for ax, name in zip(axes, ["Typical catch", "Missed, new partner"]):
             acct = cases[name][0]
-            draw_subgraph(ax, bad[bad.alert_id.eq(hits.alert_id[acct])], acct, f"{tr(name)}\n({tr('account')} {acct})", tr)
+            title = tr(name) + chr(10) + f"({tr('account')} {acct})"
+            draw_subgraph(ax, bad[bad.alert_id.eq(hits.alert_id[acct])], acct, title, tr)
         fig.tight_layout()
-        fig.savefig(folder / f"{'case_' if folder != out else ''}subgraphs.png", dpi=200)
+        fig.savefig(folder / f"{prefix}subgraphs.png", dpi=300)
         plt.close(fig)
+
+    draw(out, "", lambda s: s, (10, 5.2), (10, 4.0), 5)
+    if args.thesis:
+        with thesis_style():
+            draw(Path(args.thesis), "case_", lambda s: VIETNAMESE.get(s, s), (6.3, 4.3), (6.3, 2.7), 3)
 
 
 if __name__ == "__main__":

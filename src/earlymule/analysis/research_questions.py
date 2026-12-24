@@ -23,6 +23,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from earlymule.analysis.figure_style import comma, thesis_style
 from earlymule.config import load_paths, repo_root
 from earlymule.data.ground_truth import mule_table
 from earlymule.evaluation.compare import load_tables
@@ -131,9 +132,10 @@ def days_gained(t: pd.DataFrame) -> pd.Series:
     return (t.first_illicit_outflow_day - t.detect_day).where(t.before_forwarding, 0.0)
 
 
-def figure(path: Path, lines: dict, x, xlabel: str, ylabel: str, tr=lambda s: s, ticks: bool = False) -> None:
+def figure(path: Path, lines: dict, x, xlabel: str, ylabel: str, tr=lambda s: s, ticks: bool = False,
+           size=(6.4, 4.0)) -> None:
     """One line per model on shared axes, percent on y."""
-    fig, ax = plt.subplots(figsize=(6.4, 4.0))
+    fig, ax = plt.subplots(figsize=size)
     for model, y in lines.items():
         colour, dash = STYLE[model]
         ax.plot(range(len(x)) if ticks else x, 100 * np.asarray(y), dash, color=colour, lw=2.2,
@@ -141,6 +143,9 @@ def figure(path: Path, lines: dict, x, xlabel: str, ylabel: str, tr=lambda s: s,
     if ticks:
         ax.set_xticks(range(len(x)), x)
     ax.set(xlabel=tr(xlabel), ylabel=tr(ylabel) + " (%)", ylim=(0, 102))
+    if not ticks:
+        if tr("Alerts per day") != "Alerts per day":  # Vietnamese copy
+            comma(ax.xaxis)
     ax.grid(color="#e2e8f0", lw=0.8)
     ax.spines[["top", "right"]].set_visible(False)
     ax.legend(frameon=False)
@@ -220,11 +225,15 @@ def main() -> None:
     curves = {m: np.mean([precision_curve(p) for (x, _, _), p in rows.items() if x == m], axis=0) for m in MODELS}
     recall = {m: [values[m, f"recall_at_{k}"][0] for k in REVIEW_K] for m in MODELS}
     shares = {m: budget[MODELS[m]].tolist() for m in MODELS}
-    targets = [(out, lambda s: s)] + ([(Path(args.thesis), lambda s: VIETNAMESE.get(s, s))] if args.thesis else [])
-    for folder, tr in targets:
-        figure(folder / "pr_curve.png", curves, RECALL_GRID, "Recall", "Precision", tr)
-        figure(folder / "recall_at_k.png", recall, REVIEW_K, "Accounts reviewed per day (K)", "Recall@K", tr, True)
-        figure(folder / "alert_budget.png", shares, budgets, "Alerts per day", "Detected before the first outflow", tr, True)
+    def draw(folder: Path, tr, half=(6.4, 4.0), wide=(6.4, 4.0)) -> None:
+        figure(folder / "pr_curve.png", curves, RECALL_GRID, "Recall", "Precision", tr, size=half)
+        figure(folder / "recall_at_k.png", recall, REVIEW_K, "Accounts reviewed per day (K)", "Recall@K", tr, True, half)
+        figure(folder / "alert_budget.png", shares, budgets, "Alerts per day", "Detected before the first outflow", tr, True, wide)
+
+    draw(out, lambda s: s)
+    if args.thesis:
+        with thesis_style():
+            draw(Path(args.thesis), lambda s: VIETNAMESE.get(s, s), (3.1, 2.5), (4.2, 2.7))
     with pd.option_context("display.width", 220, "display.max_columns", 30, "display.max_rows", 100):
         for name in ("ranking", "typology", "budget", "timing"):
             print(name, pd.read_csv(out / f"{name}.csv").T.to_string() if name in ("typology", "budget")

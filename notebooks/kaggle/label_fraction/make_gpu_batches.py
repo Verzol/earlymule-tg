@@ -12,6 +12,8 @@ GraphSAGE, STA-GT; b: TGN with features), kernels
 verzol/earlymule-conf-<draw suffix>-<a|b>, folders batches_gpu/<draw>-<a|b>/; the draw's export carries its case map.
 80K-harder-moderate also gets part c (role-transition step at 25% of cases).
 With --second-round, a confirmation draw gets only the models of the second confirmation round (no STA-GT).
+With --senders, writes the two batches of the sender-role step instead (kernels verzol/earlymule-sender-<main or draw
+suffix>[-raw]: the model, and its control without roles).
 With --dygformer, writes one DyGFormer batch for the dataset (kernel verzol/earlymule-dyg-<main or draw suffix>).
 Run: python notebooks/kaggle/label_fraction/make_gpu_batches.py --commit <sha> [--dataset <draw>] [--dygformer]
 Push: kaggle kernels push -p notebooks/kaggle/label_fraction/batches_gpu/<k>
@@ -61,11 +63,18 @@ CONFIRMATION = {"a": [(TGN, "tgn_transition.yaml", None), (TGN, "tgn_transition.
 # 5% seed 2, lost to host RAM in part a (exit -9, three runs at once; ~1.5 h alone)
 # DyGFormer with the 72 features (protocol section 12 core set), full labels, three seeds
 DYGFORMER = [(DYG, "dygformer.yaml", None)]
-# G4 seed 2 of TGN with features was lost to host RAM in part b (exit -9), rerun alone
+# GraphSAGE one seed at a time: three at once also ran out of host RAM on G6 (exit -9, seeds 1 and 2)
+SAGE_ALONE = [(SAGE, "graphsage.yaml", None, [seed]) for seed in (0, 1, 2)]
+# Runs lost to host RAM in the second round, rerun alone: G4 seed 2 of TGN with features, G6 GraphSAGE seeds 1 and 2,
+# G7 role-transition seeds 0 and 1
 EXTRA = {"80K-harder-moderate": {"c": [(TGN, "tgn_transition.yaml", 0.25), (TGN, "tgn_transition.yaml", 0.05, [2])]},
-         "80K-earlymule-mule-g4": {"c": [(TGN, "tgn_features.yaml", None, [2])]}}
+         "80K-earlymule-mule-g4": {"c": [(TGN, "tgn_features.yaml", None, [2])]},
+         "80K-earlymule-mule-g6": {"c": SAGE_ALONE[1:]},
+         "80K-earlymule-mule-g7": {"c": [(TGN, "tgn_transition.yaml", None, [0, 1])]}}
 # TGN with features plus the counterparty family, full labels ('cp' is resolved in the notebook)
 COUNTERPARTY = [(TGN, "tgn_features.yaml", None, None, ["--counterparty", "cp"])]
+# Sender-role step and its control on the plain sender features, full labels, one kernel each
+SENDERS = {"": [(TGN, "tgn_sender.yaml", None)], "-raw": [(TGN, "tgn_sender_raw.yaml", None)]}
 MAIN = "80K-earlymule-mule"
 # Harder levels: one TGN run per GPU (host RAM ran out with three at once), so part a is split to stay under 12 hours
 HARDER = {"a": [(TGN, "tgn_transition.yaml", None)],
@@ -90,6 +99,7 @@ def main() -> None:
     parser.add_argument("--dygformer", action="store_true", help="write the dataset's DyGFormer batch instead")
     parser.add_argument("--counterparty", action="store_true",
                         help="write the dataset's TGN-with-features batch with the counterparty family instead")
+    parser.add_argument("--senders", action="store_true", help="write the dataset's sender-role batches instead")
     parser.add_argument("--second-round", action="store_true",
                         help="confirmation batches without STA-GT (protocol section 12, second confirmation round)")
     args = parser.parse_args()
@@ -110,13 +120,19 @@ def main() -> None:
         draw = "main" if args.dataset == MAIN else args.dataset.rsplit("-", 1)[-1]
         batches = {f"{args.dataset}-cp": (COUNTERPARTY, f"earlymule-tgn-cp-{draw}", f"EarlyMule TGN cp {draw}",
                                           [export, "verzol/earlymule-cp-features"])}
+    elif args.senders:
+        draw = "main" if args.dataset == MAIN else args.dataset.rsplit("-", 1)[-1]
+        batches = {f"{args.dataset}-sender{part}": (stages, f"earlymule-sender-{draw}{part}",
+                                                    f"EarlyMule sender {draw}{part.replace('-', ' ')}", [export])
+                   for part, stages in SENDERS.items()}
     elif args.dataset == MAIN:
         batches = {str(k): (stages, f"earlymule-tgn-lf-{k}", f"EarlyMule TGN lf {k}",
                             [export, "verzol/earlymule-80k-label-cases"])
                    for k, stages in enumerate(BATCHES, start=1)}
     else:
         draw = args.dataset.rsplit("-", 1)[-1]  # e.g. g1
-        core = {part: [s for s in stages if s[0] != STAGT] for part, stages in CONFIRMATION.items()} \
+        core = {part: [t for s in stages if s[0] != STAGT for t in (SAGE_ALONE if s[0] == SAGE else [s])]
+                for part, stages in CONFIRMATION.items()} \
             if args.second_round else CONFIRMATION
         batches = {f"{args.dataset}-{part}": (stages, f"earlymule-conf-{draw}-{part}",
                                                f"EarlyMule conf {draw} {part}", [export])

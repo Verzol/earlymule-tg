@@ -429,6 +429,22 @@ Written at the commit tagged `prereg-2026-12-23`, before any graph model runs on
 
 **Lost runs.** A run lost to memory or to the session limit is rerun at the same commit and seed. If a draw is incomplete on 2027-01-02, when experiments end, the comparisons use the complete draws and the missing draw is reported as a deviation.
 
+**Results (2026-12-28).** `python -m earlymule.evaluation.confirmatory --round 2`, run once after all 78 runs were imported (10,000 resamples, seed 0; 786 counted mules: G4 152, G5 140, G6 180, G7 150, G8 164). Graph models at `9420e0c` on Kaggle T4, LightGBM (`lightgbm_export`) at `0e5f0d7` on G4 and G5 and at `9420e0c` on G6 to G8, three seeds each.
+
+| Comparison | Pooled difference, points [95% interval] | Holm p | G4 / G5 / G6 / G7 / G8 | Verdict |
+|---|---|---|---|---|
+| 1. TGN with features − GraphSAGE | +6.8 [+4.8, +8.9] | < 0.001 | +5.3 / +6.7 / +6.7 / +6.9 / +8.3 | **Better** |
+| 2. Role-transition step − TGN with features | −1.4 [−2.6, −0.2] | 0.018 | −2.2 / +0.2 / −2.2 / −1.1 / −1.4 | **Worse** |
+| 3. Role-transition step − LightGBM, 5% of cases | −3.3 [−5.2, −1.4] | 0.002 | +0.4 / +4.8 / −8.9 / −0.4 / −10.2 | **Not shown** (negative in 3 of 5 draws, the rule asks for 4) |
+
+Pooled over all eight draws (1,277 mules, descriptive): +5.4 [+4.0, +6.9], −0.3 [−1.3, +0.6], −3.3 [−4.8, −1.7].
+
+- **Comparison 1** confirms the first round on new draws: a temporal graph detects earlier than a static graph with the same features, on every one of the eight draws.
+- **Comparison 2** reverses the sign of the first round (+1.4 [−0.1, +2.9]). By the reading fixed in advance the role transition hurts; over both rounds the difference is close to 0, and the pooled interval leaves room for a gain of at most 0.6 points. The role vectors are computed from the 72 features that the TGN already reads.
+- **Comparison 3** gives no evidence of an advantage with scarce labels. The pooled gap is the same as in the first round, but it comes from two draws (G6 and G8), so it is not called worse.
+- **Against LightGBM with full labels** (outside the family, no correction): TGN with features +1.9 [0.0, +3.9] on G4–G8 and +0.7 [−0.7, +2.2] on G1–G8; role-transition step +0.5 [−1.2, +2.3] and +0.4 [−1.0, +1.7]; GraphSAGE −4.9 [−6.7, −3.3] and −4.7 [−6.0, −3.5]. Shares on G4–G8: LightGBM 82.1%, GraphSAGE 77.2%, TGN with features 84.0%, role-transition step 82.6%; with 5% of cases LightGBM 68.8%, role-transition step 65.5%.
+- **Reruns.** Five runs were killed for lack of host memory before their first epoch (exit −9) and rerun at the same commit and seed, as the rule above asks: TGN with features on G4 (seed 2), GraphSAGE on G6 (seeds 1 and 2), role-transition step on G7 (seeds 0 and 1). No draw is incomplete.
+
 **Scoring at payment initiation on the moderate level (descriptive, fixed in advance).** On `80K-harder-moderate`, 57% to 65% of the counted mules are first alerted on the day of their first outflow, one day too late. The second task of section 10 scores each transfer just before it executes, so it can act on that day.
 - **Setting:** section 10 unchanged: LightGBM, H = 10 new accounts held a day with the threshold chosen on validation, 30-day cooldown, three seeds. Variants: sender only, full, and the strict no-shortcuts variant.
 - **One change:** a mule reused in a second case belongs to two cases, so the out-of-fold folds keep every group of cases linked by a shared account together. Early detection counts a reused mule's first case, as everywhere on the harder data.

@@ -337,7 +337,7 @@ class TGNAccount(torch.nn.Module):
             head_in = (dim if use_graph else 0) + 1 + n_features
         self.senders = None
         if senders:
-            vec = role.dim + transition.dim if senders == "role" else 2 * sender_dim
+            vec = role.dim + transition.dim + role.n_rest if senders == "role" else 2 * sender_dim
             self.sender_mlp = None if senders == "role" else torch.nn.Sequential(
                 Linear(n_features, vec), torch.nn.ReLU(), Linear(vec, vec), torch.nn.ReLU())
             self.senders = SenderAttention(vec, vec, 2 * sender_dim, sender_window)
@@ -390,11 +390,12 @@ class TGNAccount(torch.nn.Module):
         self.buffer.insert(src, dst)
 
     def describe(self, x: torch.Tensor) -> torch.Tensor:
-        """Vector of an account in the sender branch: [r ; q] of the shared encoders, or the MLP of its features."""
+        """Vector of an account in the sender branch: [r ; q ; inputs outside the windows], the same view of a sender as
+        the head has of the scored account, or the MLP of its features."""
         if self.sender_mlp is not None:
             return self.sender_mlp(x)
-        r = self.role(x)[0]
-        return torch.cat([r, self.transition(r, self.role.per_window)], dim=-1)
+        r, _, rest = self.role(x)
+        return torch.cat([r, self.transition(r, self.role.per_window), rest], dim=-1)
 
     def read_senders(self, nodes: torch.Tensor, stream: Stream, day: int, table: tuple) -> tuple:
         """Sender vectors, known flags, edge inputs and mask of the latest inflows of each node at the end of `day`.
@@ -450,7 +451,7 @@ class TGNAccount(torch.nn.Module):
                 parts = [self.fusion(h, r, q), deposit, rest]
             else:
                 parts = [p for p in (h, deposit, r, q, rest) if p is not None]
-            own = torch.cat([r, q], dim=-1) if inflow else None
+            own = torch.cat([r, q, rest], dim=-1) if inflow else None
         if inflow:
             parts.append(self.senders(own, *inflow))
         return self.head(torch.cat(parts, dim=-1)).squeeze(-1)

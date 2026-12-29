@@ -13,7 +13,8 @@ account_loss in the config picks the account head's loss on the sampled rows: bc
 (earlymule.data.label_fraction); the other training mules become negatives or, with --unlabeled drop, leave the loss.
 --leave-out-typology T (with --label-cases) drops every training row of the mules of typology T, as in lightgbm_export.
 sender_roles in the config (role or raw) adds a branch that reads the accounts behind the latest inflows: their role
-vectors at the scoring day (role) or an encoding of their plain features (raw, the control without roles).
+vectors at the scoring day (role), an encoding of their plain features (raw, the control without roles), or nothing
+about the sender, only the transfer itself (edge). sender_pair: false hides how long the pair has known each other.
 --counterparty DIR (with account_features) appends the cp_* columns of DIR/features_cp_<split>.parquet
 (earlymule.features.counterparty) to the row features; the run name gets _cp.
 Run: python -m earlymule.models.tgn --data <export folder> [--config tgn.yaml] [--seed N] [--out DIR] [--max-epochs N]
@@ -306,19 +307,21 @@ class TGNAccount(torch.nn.Module):
       fusion (a GatedFusion, needs both and the graph): the head reads the gated mix of the graph embedding and
         [r ; q] instead of the three side by side (full EarlyMule-TG).
     senders adds the summary of the accounts behind the latest inflows (SenderAttention). A sender is described by the
-    same role and transition encoders as the scored account, or by sender_mlp on its plain features when there is no
-    role encoder.
+    same role and transition encoders as the scored account (role), by sender_mlp on its plain features (raw), or not at
+    all (edge: every sender gets the same learned vector). sender_pair=False also hides the pair history.
     """
 
     def __init__(self, num_nodes: int, deposit: torch.Tensor, dim: int, neighbors: int, device, n_features: int = 0,
                  use_graph: bool = True, role: RoleEncoder | None = None, transition: TransitionEncoder | None = None,
                  fusion: GatedFusion | None = None, senders: str | None = None, sender_slots: int = 16,
-                 sender_window: int = 30, sender_dim: int = 32):
+                 sender_window: int = 30, sender_dim: int = 32, sender_pair: bool = True):
         super().__init__()
+        if senders not in (None, "role", "raw", "edge"):
+            raise ValueError(f"unknown sender_roles {senders!r}")
         if senders == "role" and not (transition and not transition.temporal and not fusion):
             raise ValueError("sender roles need the role and transition encoders, without lag or fusion")
-        if senders == "raw" and (role or not n_features):
-            raise ValueError("raw sender features need account features and no role encoder")
+        if senders in ("raw", "edge") and (role or not n_features):
+            raise ValueError("raw and edge senders need account features and no role encoder")
         if (transition and not role) or (fusion and not (transition and use_graph)):
             raise ValueError("transition needs the role encoder; fusion needs the transition encoder and the graph")
         self.use_graph = use_graph
@@ -335,7 +338,7 @@ class TGNAccount(torch.nn.Module):
             head_in = (dim if use_graph else 0) + 1 + role.dim + (transition.dim if transition else 0) + role.n_rest
         else:
             head_in = (dim if use_graph else 0) + 1 + n_features
-        self.senders = None
+        self.senders, self.sender_kind, self.sender_pair = None, senders, sender_pair
         if senders:
             vec = role.dim + transition.dim + role.n_rest if senders == "role" else 2 * sender_dim
             self.sender_mlp = None if senders == "role" else torch.nn.Sequential(
@@ -412,13 +415,14 @@ class TGNAccount(torch.nn.Module):
         self._row[table[0]] = torch.arange(table[0].numel(), device=nodes.device)
         row = torch.where(mask, self._row[torch.where(mask, sender, 0)], -1)  # empty slots hold garbage ids
         self._row[table[0]] = -1
-        known = row >= 0
+        known = row >= 0 if self.sender_kind != "edge" else torch.zeros_like(mask)
         uniq, inverse = torch.unique(row[known], return_inverse=True)
         vectors = nodes.new_zeros((*row.shape, self.senders.unknown.numel()), dtype=torch.float)
         if uniq.numel():
             vectors[known] = self.describe(table[1][uniq])[inverse]
         # 3. The transfer itself: amount, weekday, age, and the pair's history before it
-        edge = torch.cat([stream.msg[safe], (age / self.senders.window).unsqueeze(-1), stream.pair[safe]], dim=-1)
+        pair = stream.pair[safe] if self.sender_pair else torch.zeros_like(stream.pair[safe])
+        edge = torch.cat([stream.msg[safe], (age / self.senders.window).unsqueeze(-1), pair], dim=-1)
         return vectors, known, edge * mask.unsqueeze(-1), mask
 
     def score(self, nodes: torch.Tensor, stream: Stream, x: torch.Tensor | None = None, day: int | None = None,
@@ -701,7 +705,8 @@ def main() -> None:
     fusion = GatedFusion(cfg["dim"], cfg["role_dim"], cfg["dim"]) if cfg.get("gated_fusion") else None
     model = TGNAccount(len(nodes), deposit, cfg["dim"], cfg["neighbors"], device, scaler.width if scaler else 0,
                        cfg.get("use_graph", True), role, transition, fusion, cfg.get("sender_roles"),
-                       cfg.get("sender_slots", 16), cfg.get("sender_window_days", 30), cfg.get("sender_dim", 32))
+                       cfg.get("sender_slots", 16), cfg.get("sender_window_days", 30), cfg.get("sender_dim", 32),
+                       cfg.get("sender_pair", True))
     opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
     best, best_epoch, best_state, epochs = -1.0, 0, None, []
     for epoch in range(1, cfg["max_epochs"] + 1):

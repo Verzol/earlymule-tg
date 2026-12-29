@@ -12,8 +12,9 @@ GraphSAGE, STA-GT; b: TGN with features), kernels
 verzol/earlymule-conf-<draw suffix>-<a|b>, folders batches_gpu/<draw>-<a|b>/; the draw's export carries its case map.
 80K-harder-moderate also gets part c (role-transition step at 25% of cases).
 With --second-round, a confirmation draw gets only the models of the second confirmation round (no STA-GT).
-With --senders, writes the two batches of the sender-role step instead (kernels verzol/earlymule-sender-<main or draw
-suffix>[-raw]: the model, and its control without roles).
+With --senders, writes the batches of the sender-role step instead (kernels verzol/earlymule-sender-<main or draw
+suffix>[-raw|-edge|-nopair|-nograph|-nograph-parts|-nograph-role|-nograph-lf5]: the model,
+its control without roles, and the control's ablations).
 With --dygformer, writes one DyGFormer batch for the dataset (kernel verzol/earlymule-dyg-<main or draw suffix>).
 Run: python notebooks/kaggle/label_fraction/make_gpu_batches.py --commit <sha> [--dataset <draw>] [--dygformer]
 Push: kaggle kernels push -p notebooks/kaggle/label_fraction/batches_gpu/<k>
@@ -74,7 +75,15 @@ EXTRA = {"80K-harder-moderate": {"c": [(TGN, "tgn_transition.yaml", 0.25), (TGN,
 # TGN with features plus the counterparty family, full labels ('cp' is resolved in the notebook)
 COUNTERPARTY = [(TGN, "tgn_features.yaml", None, None, ["--counterparty", "cp"])]
 # Sender-role step and its control on the plain sender features, full labels, one kernel each
-SENDERS = {"": [(TGN, "tgn_sender.yaml", None)], "-raw": [(TGN, "tgn_sender_raw.yaml", None)]}
+SENDERS = {"": [(TGN, "tgn_sender.yaml", None)], "-raw": [(TGN, "tgn_sender_raw.yaml", None)],
+           # Ablations of the control: transfers without the sender, without pair history, without the graph memory
+           "-edge": [(TGN, "tgn_sender_edge.yaml", None)], "-nopair": [(TGN, "tgn_sender_nopair.yaml", None)],
+           "-nograph": [(TGN, "tgn_sender_nograph.yaml", None)],
+           # The same questions on the variant without graph memory (about 1.2 h a stage on Kaggle CPU)
+           "-nograph-parts": [(TGN, "tgn_sender_nograph_edge.yaml", None), (TGN, "tgn_sender_nograph_nopair.yaml", None)],
+           "-nograph-role": [(TGN, "tgn_sender_nograph_role.yaml", None)],
+           # Mule labels of 5% of the training cases (harder levels: the export carries its case map)
+           "-nograph-lf5": [(TGN, "tgn_sender_nograph.yaml", 0.05)]}
 MAIN = "80K-earlymule-mule"
 # Harder levels: one TGN run per GPU (host RAM ran out with three at once), so part a is split to stay under 12 hours
 HARDER = {"a": [(TGN, "tgn_transition.yaml", None)],
@@ -146,7 +155,8 @@ def main() -> None:
         nb = json.loads(json.dumps(template))
         nb["cells"][param_cell]["source"] = [header, f"DATASET = {args.dataset!r}\n", f"STAGES = {stages!r}\n",
                                              "SEEDS = [0, 1, 2]\n", f"COMMIT = {args.commit!r}"]
-        if args.dataset.startswith("80K-harder"):
+        # The moderate level is only 3% larger than the main dataset, so its sender runs keep two per GPU (staggered starts)
+        if args.dataset.startswith("80K-harder") and not (args.senders and draw == "moderate"):
             nb["cells"][param_cell]["source"] += ["\nPER_GPU = 1"]
         (folder / "tgn_label_fraction.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False), encoding="utf-8")
         meta = kernel_meta(kernel, title, sources)

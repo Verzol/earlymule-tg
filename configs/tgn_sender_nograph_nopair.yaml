@@ -1,0 +1,6 @@
+# tgn_sender_nograph with the pair history hidden (new partners are a regularity of the simulator).
+# Compare with tgn_sender_nograph.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_nograph_nopair.yaml [--seed N]
+base: tgn_sender_nograph.yaml
+run_name: tgn_sender_nograph_nopair
+sender_pair: false

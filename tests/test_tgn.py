@@ -423,6 +423,29 @@ def test_sender_branch_reads_senders_and_nothing_else(kind):
         assert (abs(score(v) - base) > 1e-6) == moves, other
 
 
+def test_sender_ablations_hide_their_input():
+    """edge: no sender's features matter; sender_pair=False: the pair history does not; no graph: the branch still runs."""
+    e = pd.DataFrame({"src": [1, 1], "dst": [0, 0], "day": [2, 5], "log_amount": [1.0, 3.0], "dow": [0, 0]})
+    rows, x = sender_rows()
+    other = x.copy()
+    other[5 * NODES + 1] += 2.0
+
+    def score(m, v, pair=None):
+        stream = Stream(e, 5, "cpu")
+        stream.pair = stream.pair if pair is None else pair
+        return score_pass(m, stream, {"s": rows_by_day(rows, "cpu", v)}, 5)["s"].score[5 * NODES]
+
+    for kwargs, feature_moves, pair_moves in [({"senders": "edge"}, False, True), ({"senders": "raw"}, True, True),
+                                              ({"senders": "raw", "sender_pair": False}, True, False),
+                                              ({"senders": "raw", "use_graph": False}, True, True)]:
+        torch.manual_seed(0)
+        m = TGNAccount(NODES, torch.zeros(NODES), dim=8, neighbors=3, device="cpu", n_features=4, sender_slots=3,
+                       sender_window=4, sender_dim=4, **kwargs)
+        base = score(m, x)
+        assert (abs(score(m, other) - base) > 1e-6) == feature_moves, kwargs
+        assert (abs(score(m, x, torch.full((2, 2), 5.0)) - base) > 1e-6) == pair_moves, kwargs
+
+
 def test_sender_without_features_is_unknown():
     """A sender that is not in the day's table gets the learned vector, and training reads the full table."""
     m = sender_model("role").eval()
@@ -436,7 +459,7 @@ def test_sender_without_features_is_unknown():
     assert (m._row == -1).all()
 
 
-@pytest.mark.parametrize("kind", ["role", "raw"])
+@pytest.mark.parametrize("kind", ["role", "raw", "edge"])
 def test_train_epoch_with_senders_gives_finite_loss(kind):
     """One training pass runs, and the sender branch gets gradients."""
     m = sender_model(kind)

@@ -1,0 +1,6 @@
+# What the pair history adds to the sender branch: earlier transfers of the pair and days since the first one are hidden.
+# New partners are a regularity of the simulator, so this shows how much the branch leans on it. Compare with tgn_sender_raw.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_nopair.yaml [--seed N]
+base: tgn_sender_raw.yaml
+run_name: tgn_sender_nopair
+sender_pair: false

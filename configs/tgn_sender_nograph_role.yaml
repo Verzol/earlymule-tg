@@ -1,0 +1,6 @@
+# tgn_sender_nograph with roles: the scored account and its senders are described by the role and transition encoders.
+# Compare with tgn_sender_nograph.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_nograph_role.yaml [--seed N]
+base: tgn_sender.yaml
+run_name: tgn_sender_nograph_role
+use_graph: false

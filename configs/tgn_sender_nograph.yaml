@@ -1,0 +1,6 @@
+# What the graph memory adds to the sender branch: the same head and sender branch without memory, graph attention and
+# link loss. Compare with tgn_sender_raw.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_nograph.yaml [--seed N]
+base: tgn_sender_raw.yaml
+run_name: tgn_sender_nograph
+use_graph: false

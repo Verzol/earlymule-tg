@@ -1,0 +1,6 @@
+# What the sender branch gains without knowing the sender: the head still reads the latest inflows one by one (amount,
+# weekday, age, pair history), but every sender gets the same learned vector. Compare with tgn_sender_raw.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_edge.yaml [--seed N]
+base: tgn_sender_raw.yaml
+run_name: tgn_sender_edge
+sender_roles: edge

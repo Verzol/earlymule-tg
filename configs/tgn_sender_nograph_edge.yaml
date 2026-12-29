@@ -1,0 +1,6 @@
+# tgn_sender_nograph without anything about the sender: only the inflows themselves (amount, weekday, age, pair history).
+# Compare with tgn_sender_nograph.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_nograph_edge.yaml [--seed N]
+base: tgn_sender_nograph.yaml
+run_name: tgn_sender_nograph_edge
+sender_roles: edge

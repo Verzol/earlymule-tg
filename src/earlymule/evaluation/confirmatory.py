@@ -1,16 +1,19 @@
-"""Confirmatory families of protocol section 12: round 1 on the draws G1-G3, round 2 on G4-G8.
+"""Confirmatory families of protocol sections 12 to 14: round 1 on the draws G1-G3, round 2 on G4-G8, round 3 (the
+model that reads the senders) on new draws of the moderate and hard levels.
 
 Per draw, each counted mule's detection before forwarding at K is averaged over the three seeds of each model and
 the two models are differenced per mule. A hierarchical case bootstrap resamples laundering cases within each
 draw and pools the draws weighted by their counted mules; two-sided bootstrap p-values get Holm's correction
 across the family. Better: Holm p < 0.05, positive pooled difference, positive in at least two of the three draws
-(round 1) or four of the five (round 2); round 2 also calls the mirror case worse.
+(round 1) or four of the five (round 2); round 2 also calls the mirror case worse. Round 3 tests each comparison on each
+level (Holm over all ten) and asks for the sign in four of five moderate and all three hard draws; it also reports the
+price of early alerts, the same differences for mules caught by completion, without a verdict.
 The per-seed rule of section 6 is reported per draw alongside. Comparisons 1 and 4 are repeated against the
 local LightGBM run as a sensitivity row (outside the family, no correction). Round 2 adds each comparison pooled over
 all eight draws, descriptive.
 Input: logged runs <run>_<draw> with detection_test.parquet (import_scores), ground truth and export of each draw.
-Output: experiments/runs/comparisons/confirmatory[_round2]_k<K>.csv and _by_draw.csv.
-Run: python -m earlymule.evaluation.confirmatory [--round 2] [--k 10] [--n 10000] [--seed 0]
+Output: experiments/runs/comparisons/confirmatory[_round<N>]_k<K>.csv and _by_draw.csv.
+Run: python -m earlymule.evaluation.confirmatory [--round 2|3] [--k 10] [--n 10000] [--seed 0]
 """
 
 from __future__ import annotations
@@ -38,6 +41,16 @@ SENSITIVITY = [("1s TGN with features vs local LightGBM", "tgn_features", "light
 DRAWS_2 = [f"80K-earlymule-mule-g{g}" for g in range(4, 9)]
 FAMILY_2 = [("1 TGN with features vs GraphSAGE", "tgn_features", "graphsage", None), FAMILY[1], FAMILY[2]]
 
+# Round 3 (protocol section 14): level -> draws and the number of draws that must share the pooled sign
+LEVELS_3 = {"moderate": ([f"80K-harder-moderate-g{g}" for g in range(9, 14)], 4),
+            "hard": ([f"80K-harder-hard-g{g}" for g in range(14, 17)], 3)}
+NEW = "tgn_sender_nograph_role"
+FAMILY_3 = [("1 new model vs previous EarlyMule-TG", NEW, "tgn_transition"),
+            ("2 new model vs LightGBM", NEW, "lgbm_abl_full"),
+            ("3 new model vs LightGBM with counterparty features", NEW, "lgbm_abl_full_cp"),
+            ("4 new model vs the same model without roles", NEW, "tgn_sender_nograph"),
+            ("5 new model vs LightGBM, 5% of cases", f"{NEW}_lf0.05", "lgbm_abl_full_lf0.05")]
+
 
 def seed_tables(run: str, draw: str, k: int) -> dict[int, pd.DataFrame]:
     """Seed -> per-mule detection table at K of run on draw, counted mules only; all three seeds required."""
@@ -48,9 +61,9 @@ def seed_tables(run: str, draw: str, k: int) -> dict[int, pd.DataFrame]:
     return {s: t[t.k.eq(k) & t.can_precede_forwarding].set_index("acct_id") for s, t in tables.items()}
 
 
-def mule_means(tables: dict[int, pd.DataFrame]) -> pd.DataFrame:
-    """alert_id and the share of seeds that caught each mule before forwarding."""
-    hits = pd.concat({s: t.before_forwarding.astype(float) for s, t in tables.items()}, axis=1)
+def mule_means(tables: dict[int, pd.DataFrame], outcome: str = "before_forwarding") -> pd.DataFrame:
+    """alert_id and the share of seeds with the outcome for each mule (default: caught before forwarding)."""
+    hits = pd.concat({s: t[outcome].astype(float) for s, t in tables.items()}, axis=1)
     return pd.DataFrame({"alert_id": tables[min(tables)].alert_id, "hit": hits.mean(axis=1)})
 
 
@@ -96,7 +109,8 @@ def holm(p: list[float], m: int | None = None) -> list[float]:
 
 
 def run_comparison(name: str, a: str, b: str, subset: str | None, k: int, n: int, seed: int,
-                   subsets: dict[str, pd.Index], draws: list[str] = DRAWS) -> tuple[dict, list[dict]]:
+                   subsets: dict[str, pd.Index], draws: list[str] = DRAWS,
+                   outcome: str = "before_forwarding") -> tuple[dict, list[dict]]:
     """Pooled result of one comparison and its per-draw rows (seed-averaged difference, per-seed rule)."""
     diffs, rows = {}, []
     for draw in draws:
@@ -106,13 +120,14 @@ def run_comparison(name: str, a: str, b: str, subset: str | None, k: int, n: int
             keep = subsets[draw]
             ta = {s: t[t.index.isin(keep)] for s, t in ta.items()}
             tb = {s: t[t.index.isin(keep)] for s, t in tb.items()}
-        diffs[draw] = mule_differences(mule_means(ta), mule_means(tb))
+        ma, mb = mule_means(ta, outcome), mule_means(tb, outcome)
+        diffs[draw] = mule_differences(ma, mb)
         # 2. Per-seed rule of section 6 on the same mules; compare_tables expects acct_id as a column and k
         per_seed = compare_tables({s: t.reset_index().assign(k=k) for s, t in ta.items()},
                                   {s: t.reset_index().assign(k=k) for s, t in tb.items()}, k, 1000)
         rows.append({"comparison": name, "draw": draw, "mules": len(diffs[draw]),
-                     "cases": diffs[draw].alert_id.nunique(), "share_a": round(float(mule_means(ta).hit.mean()), 4),
-                     "share_b": round(float(mule_means(tb).hit.mean()), 4),
+                     "cases": diffs[draw].alert_id.nunique(), "share_a": round(float(ma.hit.mean()), 4),
+                     "share_b": round(float(mb.hit.mean()), 4),
                      "difference": round(float(diffs[draw]["diff"].mean()), 4),
                      "seeds_a_better": int(per_seed.a_better.sum())})
     # 3. Pooled difference, interval and p-value
@@ -124,13 +139,14 @@ def run_comparison(name: str, a: str, b: str, subset: str | None, k: int, n: int
     return pooled, rows
 
 
-def verdict(row: pd.Series, n_draws: int) -> str:
-    """Round 2 rule: Holm p < 0.05 and the pooled sign in all draws but one at most."""
+def verdict(row: pd.Series, n_draws: int, need: int | None = None) -> str:
+    """Holm p < 0.05 and the pooled sign in at least `need` draws (default, round 2: all draws but one)."""
+    need = need or n_draws - 1
     if not row.p_holm < 0.05:
         return "not shown"
     if row.difference > 0:
-        return "better" if row.draws_positive >= n_draws - 1 else "not shown"
-    return "worse" if row.draws_negative >= n_draws - 1 else "not shown"
+        return "better" if row.draws_positive >= need else "not shown"
+    return "worse" if row.draws_negative >= need else "not shown"
 
 
 def second_round(k: int, n: int, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -148,19 +164,36 @@ def second_round(k: int, n: int, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]
     return table, pd.DataFrame(by_draw)
 
 
+def third_round(k: int, n: int, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Verdict table of round 3 (each comparison on each level), then its late-detection rows, and the per-draw table."""
+    pooled, by_draw = [], []
+    for outcome in ("before_forwarding", "by_completion"):
+        for level, (draws, need) in LEVELS_3.items():
+            for name, a, b in FAMILY_3:
+                row, rows = run_comparison(name, a, b, None, k, n, seed, {}, draws, outcome)
+                extra = {"level": level, "outcome": outcome}
+                pooled.append(row | extra | {"draws_negative": sum(r["difference"] < 0 for r in rows), "need": need,
+                                             "family": outcome == "before_forwarding"})
+                by_draw += [r | extra for r in rows]
+    table = pd.DataFrame(pooled)
+    table.loc[table.family, "p_holm"] = holm(table.p[table.family].tolist())
+    table["verdict"] = [verdict(r, len(LEVELS_3[r.level][0]), r.need) if r.family else "" for r in table.itertuples()]
+    return table, pd.DataFrame(by_draw)
+
+
 def main() -> None:
     """Run the family and the sensitivity rows, apply Holm and the verdict rule, write and print the tables."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--n", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--round", type=int, default=1, choices=[1, 2])
+    parser.add_argument("--round", type=int, default=1, choices=[1, 2, 3])
     args = parser.parse_args()
-    if args.round == 2:
-        table, by_draw = second_round(args.k, args.n, args.seed)
+    if args.round > 1:
+        table, by_draw = (second_round if args.round == 2 else third_round)(args.k, args.n, args.seed)
         out = load_paths().experiments / "runs" / "comparisons"
-        table.to_csv(out / f"confirmatory_round2_k{args.k}.csv", index=False)
-        by_draw.to_csv(out / f"confirmatory_round2_k{args.k}_by_draw.csv", index=False)
+        table.to_csv(out / f"confirmatory_round{args.round}_k{args.k}.csv", index=False)
+        by_draw.to_csv(out / f"confirmatory_round{args.round}_k{args.k}_by_draw.csv", index=False)
         with pd.option_context("display.width", 200):
             print(table.drop(columns=["a", "b", "subset"]).to_string(index=False), by_draw.to_string(index=False), sep="\n")
         return

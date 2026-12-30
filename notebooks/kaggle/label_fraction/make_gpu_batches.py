@@ -15,6 +15,9 @@ With --second-round, a confirmation draw gets only the models of the second conf
 With --senders, writes the batches of the sender-role step instead (kernels verzol/earlymule-sender-<main or draw
 suffix>[-raw|-edge|-nopair|-nograph|-nograph-parts|-nograph-role|-nograph-lf5]: the model,
 its control without roles, and the control's ablations).
+With --third-round, a harder draw gets the models of the third confirmation round (protocol section 14), kernels
+verzol/earlymule-conf-<draw suffix>-s (the model that reads the senders, with and without roles, and with 5% of cases;
+CPU) and -t (the previous model; T4).
 With --dygformer, writes one DyGFormer batch for the dataset (kernel verzol/earlymule-dyg-<main or draw suffix>).
 Run: python notebooks/kaggle/label_fraction/make_gpu_batches.py --commit <sha> [--dataset <draw>] [--dygformer]
 Push: kaggle kernels push -p notebooks/kaggle/label_fraction/batches_gpu/<k>
@@ -84,6 +87,10 @@ SENDERS = {"": [(TGN, "tgn_sender.yaml", None)], "-raw": [(TGN, "tgn_sender_raw.
            "-nograph-role": [(TGN, "tgn_sender_nograph_role.yaml", None)],
            # Mule labels of 5% of the training cases (harder levels: the export carries its case map)
            "-nograph-lf5": [(TGN, "tgn_sender_nograph.yaml", 0.05)]}
+# Third confirmation round: everything without graph memory runs on CPU sessions, the previous model on T4
+THIRD = {"s": [(TGN, "tgn_sender_nograph_role.yaml", None), (TGN, "tgn_sender_nograph.yaml", None),
+               (TGN, "tgn_sender_nograph_role.yaml", 0.05)],
+         "t": [(TGN, "tgn_transition.yaml", None)]}
 MAIN = "80K-earlymule-mule"
 # Harder levels: one TGN run per GPU (host RAM ran out with three at once), so part a is split to stay under 12 hours
 HARDER = {"a": [(TGN, "tgn_transition.yaml", None)],
@@ -91,12 +98,16 @@ HARDER = {"a": [(TGN, "tgn_transition.yaml", None)],
           "b": [(TGN, "tgn_features.yaml", None)]}
 
 
-def kernel_meta(kernel: str, title: str, sources: list[str]) -> dict:
-    """Kaggle metadata of a private T4 notebook; the title must slug to the kernel id."""
-    return {"id": f"verzol/{kernel}", "title": title, "code_file": "tgn_label_fraction.ipynb", "language": "python",
+def kernel_meta(kernel: str, title: str, sources: list[str], gpu: bool = True) -> dict:
+    """Kaggle metadata of a private notebook on T4 (or CPU); the title must slug to the kernel id."""
+    meta = {"id": f"verzol/{kernel}", "title": title, "code_file": "tgn_label_fraction.ipynb", "language": "python",
             "kernel_type": "notebook", "is_private": "true", "enable_gpu": "true", "enable_tpu": "false",
             "enable_internet": "true", "machine_shape": "NvidiaTeslaT4", "dataset_sources": sources,
             "competition_sources": [], "kernel_sources": [], "model_sources": []}
+    if not gpu:
+        meta["enable_gpu"] = "false"
+        meta.pop("machine_shape")
+    return meta
 
 
 def main() -> None:
@@ -111,6 +122,8 @@ def main() -> None:
     parser.add_argument("--senders", action="store_true", help="write the dataset's sender-role batches instead")
     parser.add_argument("--second-round", action="store_true",
                         help="confirmation batches without STA-GT (protocol section 12, second confirmation round)")
+    parser.add_argument("--third-round", action="store_true",
+                        help="batches of the third confirmation round for a new harder draw (protocol section 14)")
     args = parser.parse_args()
 
     # 1. Template notebook and its parameter cell
@@ -134,6 +147,10 @@ def main() -> None:
         batches = {f"{args.dataset}-sender{part}": (stages, f"earlymule-sender-{draw}{part}",
                                                     f"EarlyMule sender {draw}{part.replace('-', ' ')}", [export])
                    for part, stages in SENDERS.items()}
+    elif args.third_round:
+        draw = args.dataset.rsplit("-", 1)[-1]
+        batches = {f"{args.dataset}-{part}": (stages, f"earlymule-conf-{draw}-{part}", f"EarlyMule conf {draw} {part}", [export])
+                   for part, stages in THIRD.items()}
     elif args.dataset == MAIN:
         batches = {str(k): (stages, f"earlymule-tgn-lf-{k}", f"EarlyMule TGN lf {k}",
                             [export, "verzol/earlymule-80k-label-cases"])
@@ -155,11 +172,12 @@ def main() -> None:
         nb = json.loads(json.dumps(template))
         nb["cells"][param_cell]["source"] = [header, f"DATASET = {args.dataset!r}\n", f"STAGES = {stages!r}\n",
                                              "SEEDS = [0, 1, 2]\n", f"COMMIT = {args.commit!r}"]
-        # The moderate level is only 3% larger than the main dataset, so its sender runs keep two per GPU (staggered starts)
-        if args.dataset.startswith("80K-harder") and not (args.senders and draw == "moderate"):
+        # The moderate level is only 3% larger than the main dataset, so these runs keep two per GPU (staggered starts)
+        small = "moderate" in args.dataset and (args.senders or args.third_round)
+        if args.dataset.startswith("80K-harder") and not small:
             nb["cells"][param_cell]["source"] += ["\nPER_GPU = 1"]
         (folder / "tgn_label_fraction.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False), encoding="utf-8")
-        meta = kernel_meta(kernel, title, sources)
+        meta = kernel_meta(kernel, title, sources, gpu=not (args.third_round and name.endswith("-s")))
         (folder / "kernel-metadata.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
         print(name, kernel, stages)
 

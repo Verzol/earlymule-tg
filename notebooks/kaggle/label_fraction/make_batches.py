@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -55,7 +56,9 @@ def main() -> None:
 
     if args.counterparty:
         end = "-cpph" if args.partner_history else "-cp"
-        sources, kernel, name = [*sources, "verzol/earlymule-cp-features"], kernel + end, name + end
+        # The harder draws of the third round (protocol section 14) carry these features in their own export
+        own = re.fullmatch(r"80K-harder-\w+-g\d+", args.dataset)
+        sources, kernel, name = sources if own else [*sources, "verzol/earlymule-cp-features"], kernel + end, name + end
     # 3. One folder per batch: notebook with its dataset and jobs, and CPU kernel metadata
     for k, start in enumerate(range(0, len(jobs), args.per_batch), start=args.first_id):
         batch = jobs[start:start + args.per_batch]

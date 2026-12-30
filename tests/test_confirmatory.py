@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from earlymule.evaluation import confirmatory
 from earlymule.evaluation.confirmatory import (hierarchical_bootstrap, holm, mule_differences, mule_means,
                                                two_sided_p, verdict)
 
@@ -42,3 +43,26 @@ def test_round_two_verdict_needs_the_sign_in_all_draws_but_one():
     row = lambda d, p, pos: pd.Series({"difference": d, "p_holm": p, "draws_positive": pos, "draws_negative": 5 - pos})  # noqa: E731
     assert verdict(row(0.03, 0.01, 4), 5) == "better" and verdict(row(-0.03, 0.01, 1), 5) == "worse"
     assert verdict(row(0.03, 0.01, 3), 5) == verdict(row(-0.03, 0.01, 2), 5) == verdict(row(0.03, 0.05, 5), 5) == "not shown"
+
+
+def test_round_three_tests_each_level_and_reports_late_detection_without_verdict(monkeypatch):
+    """Ten verdicts with Holm over all of them, ten late-detection rows without one; hard draws must all agree."""
+    rng = np.random.default_rng(0)
+
+    def tables(run, draw, k):
+        # The new model catches more mules before forwarding, except on one hard draw, and as many by completion
+        better = run.startswith(confirmatory.NEW) and draw != "80K-harder-hard-g16"
+        early = rng.random((3, 200)) < (0.9 if better else 0.3)
+        return {s: pd.DataFrame({"alert_id": range(200), "before_forwarding": early[s], "by_completion": True},
+                                index=pd.RangeIndex(200, name="acct_id")) for s in range(3)}
+
+    monkeypatch.setattr(confirmatory, "seed_tables", tables)
+    monkeypatch.setattr(confirmatory, "compare_tables", lambda *a: pd.DataFrame({"a_better": [True]}))
+    table, by_draw = confirmatory.third_round(10, 200, 0)
+    fam = table[table.family]
+    assert len(fam) == 10 and len(table) == 20 and len(by_draw) == 2 * 5 * (5 + 3)
+    assert (fam.verdict[fam.level.eq("moderate") & ~fam.comparison.str.startswith("4")] == "better").all()
+    late = table[~table.family]
+    assert (late.verdict == "").all() and late.p_holm.isna().all() and late.difference.eq(0).all()
+    row = lambda pos: pd.Series({"difference": 0.1, "p_holm": 0.01, "draws_positive": pos, "draws_negative": 3 - pos})  # noqa: E731
+    assert verdict(row(3), 3, 3) == "better" and verdict(row(2), 3, 3) == "not shown"

@@ -465,3 +465,70 @@ Pooled over all eight draws (1,277 mules, descriptive): +5.4 [+4.0, +6.9], −0.
 - Computed afterwards: against the end-of-day LightGBM with counterparty features (0.262 on the same mules) the lead is +62.6, +62.1 and +60.3 points, all intervals above 0.
 - **Checks on the size of the gain** (computed afterwards, `experiments/logs/transfer_moderate_checks.log`). The place of a transfer within its day carries no signal (mean percentile 0.51 for illicit outflows of mules, 0.50 for pass-through middles and for normal transfers). What tells a mule from a legitimate pass-through middle at this moment is the payee: earlier payments to the same payee separate their transfers with ROC-AUC 0.96, because a pass-through group pays the same receivers in every episode and a mule pays a new one.
 - **Reading.** Most of the late day is recovered. Seeing the day's own transfers already gives 65.1%; the order and the payee add 22.8 points. The level depends on a regularity of the simulator (fixed receivers in the pass-through groups), so it is an upper bound and not an estimate for real data. Without the pair history, the new-partner columns, the amounts and the forwarding ratios the share is still 82.4%.
+
+## 14. The model that reads the senders, and its confirmation (pre-registered 2026-12-30)
+
+Written at the commit tagged `prereg-2026-12-30`, before any draw below is generated. Sections 12 and 13 stay as they are: the previous proposed model, the role-transition step on the TGN, keeps its verdicts, and both models are reported.
+
+**Why.** After two rounds the previous model does not detect earlier than the TGN with features or LightGBM, and on the test days of the harder levels no model alerts more than 27% of the mules before they forward (section 12). All of them describe the account and leave out who has just paid it.
+
+**The new model.** The head reads the account's 72 features and a summary of its latest inflows: up to 16 transfers of the last 30 days, each with its amount, weekday, age, the history of the pair before that day, and a description of the sender at the scoring day. Attention from the account and a maximum over the inflows form the summary (`SenderAttention`, `src/earlymule/models/tgn.py`). The account and its senders are described by the same role and transition encoders. The TGN memory, its attention and the link loss are left out. Configuration `configs/tgn_sender_nograph_role.yaml`.
+
+**What was tried before freezing** (validation days only, three seeds; detected before forwarding at K = 10, mean). The test days of the three datasets were not evaluated for any of these variants.
+
+| Variant | Main (110 mules) | Moderate (100) | Hard (105) |
+|---|---|---|---|
+| **New model: no graph memory, roles** | – | 65.7% | 39.4% |
+| No graph memory, no roles | – | 66.7% | 34.0% |
+| No graph memory, nothing about the sender | – | 18.7% | 21.6% |
+| No graph memory, no pair history | – | 61.3% | 37.8% |
+| Graph memory, roles | 99.4% | 60.0% | – |
+| Graph memory, no roles | 98.8% | 64.7% | 39.0% (one seed) |
+| Graph memory, nothing about the sender | – | 30.3% | – |
+| No graph memory, no roles, 5% of cases | – | 41.0% | 7.6% |
+| Previous model (role transition on the TGN) | 83.6% | 20.7% | 13.0% |
+| TGN with features | 82.4% | 26.7% | 9.2% |
+| LightGBM | 77.9% | 24.0% | 21.0% |
+| LightGBM with counterparty features | 91.8% | 36.3% | 21.6% |
+
+- **Rule used:** a part counts as needed when removing it costs at least 3 points on average and costs something in every seed. The sender's description is needed on both levels; pair history is not on either; graph memory is not on the moderate level.
+- **Roles are mixed:** −1.0 points on the moderate level, +5.4 on the hard level (seed-averaged interval [0.0, +10.7]). They are kept because the new model is level with the variant without roles on one level and ahead on the other, and because the question belongs to the research plan. Comparison 4 tests it.
+- **Selection:** the variant was chosen on these validation days among several, so the numbers above are on the optimistic side. Only the new draws count.
+
+**Data.** Eight new draws, none generated yet: five of the moderate configuration (`80K-harder-moderate-g9` to `-g13`, AMLSim seeds 9 to 13) and three of the hard one (`80K-harder-hard-g14` to `-g16`, seeds 14 to 16), otherwise with the parameters of the existing levels. The moderate and hard levels are used because the main configuration is close to its ceiling (99% on validation). A draw is regenerated, with the next unused seed (17 onwards) and under the same name, only if the simulation or the label audit fails or a measured target is more than 20% away from the value measured on the existing level: new-partner share 39.1% / 74.9%, pass-through accounts 1,000 / 2,500, known upstream partner 37.1% / 79.5%, reused mules 10.2% / 24.9% (`python -m earlymule.analysis.harder_targets`). This happens before any model runs on it, and every regeneration is reported. The number of draws is fixed at eight.
+
+**Models.** Three seeds each, no tuning on the new draws, early stopping on each draw's validation days as before: the new model with full labels and with 5% of cases; the same model without roles (`tgn_sender_nograph.yaml`); the previous model (`tgn_transition.yaml`); LightGBM with full labels, with 5% of cases, and with counterparty features. Kaggle, CPU or T4; the device does not change the configuration.
+
+**Family.** Detection before forwarding at K = 10 with the 30-day cooldown, each comparison on each level:
+1. New model against the previous EarlyMule-TG.
+2. New model against LightGBM.
+3. New model against LightGBM with counterparty features, which also read what the senders did.
+4. New model against the same model without roles.
+5. New model against LightGBM, both with 5% of labelled cases.
+
+Comparison 1 is the main one: the thesis is about early warning, so the new model has to alert earlier than the one it replaces.
+
+**Statistic.** As in section 13: seed-averaged differences per mule, hierarchical case bootstrap with 10,000 resamples (seed 0), two-sided p-values, Holm over the ten tests (`python -m earlymule.evaluation.confirmatory --round 3`, run once, after every run is imported).
+- **Better:** Holm p below 0.05, positive pooled difference, positive in at least four of the five moderate draws, or in all three hard draws.
+- **Worse:** the mirror case.
+- **Not shown:** otherwise.
+
+**The price of early alerts**, always reported next to the verdicts, without a verdict of its own: the same differences for mules caught by completion, the share of counted mules alerted too late and never, and alert precision. On validation, 58.9% of all mules on the hard level are caught by completion against 62.7% for LightGBM, and 83.0% against 85.8% on the moderate level.
+
+**Power**, from the validation differences, without Holm and without the spread between draws, so on the optimistic side: above 99% for comparisons 1 to 3 on both levels; comparison 4 has 99% on the hard level and 13% on the moderate level if the true differences equal +5.4 and −1.0 points, and 80% for a true difference of 3.6 and 3.3 points. Comparison 5 has no estimate: the new model has not run with 5% of cases, only the variant without roles.
+
+**Readings fixed in advance.**
+
+| Comparison | Better | Worse | Not shown |
+|---|---|---|---|
+| 1 | The new model warns earlier than the one it replaces | The new model is dropped and the previous results stand | No claim of earlier warning |
+| 2 | Reading the senders detects earlier than tabular learning on the account's own features | LightGBM stays the reference | No claim over LightGBM |
+| 3 | The gain is more than the counterparty features give a tabular model | Hand-made sender features are enough | The gain may come from the information alone, not from the model |
+| 4 | Roles of the account and its senders add information | Roles hurt; the variant without roles is recommended | Roles are not shown to help; the simpler variant is as good |
+| 5 | An advantage with scarce labels | LightGBM is better with scarce labels | No evidence of an advantage |
+
+A comparison that is better on one level only is reported for that level only.
+
+**Descriptive, outside the family.** The same models on the test days of the main, moderate and hard datasets, evaluated after the confirmation is read. The variants without the sender's description and without pair history stay on the validation days above.
+
+**Lost runs.** A run lost to memory or to the session limit is rerun at the same commit and seed. If a draw is incomplete on 2027-01-10, the comparisons use the complete draws and the missing draw is reported as a deviation.

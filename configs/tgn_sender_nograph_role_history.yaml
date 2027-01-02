@@ -1,0 +1,8 @@
+# Role transition against the own past of the scored account and of each sender: the 7-day role now and 7 days ago, the
+# 30-day role now and 30 days ago. Compare with tgn_sender_nograph_role_plain and tgn_sender_nograph_history.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_nograph_role_history.yaml [--seed N]
+base: tgn_sender_nograph_role.yaml
+run_name: tgn_sender_nograph_role_history
+role_transition: history
+history_features: true
+cross_window: false

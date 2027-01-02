@@ -15,6 +15,10 @@ account_loss in the config picks the account head's loss on the sampled rows: bc
 sender_roles in the config (role or raw) adds a branch that reads the accounts behind the latest inflows: their role
 vectors at the scoring day (role), an encoding of their plain features (raw, the control without roles), or nothing
 about the sender, only the transfer itself (edge). sender_pair: false hides how long the pair has known each other.
+sender_day: before describes each sender at the end of the day before its transfer, so the transfer itself is not in it.
+history_features: true appends each account's own past to the inputs: its 7-day features 7 days ago and its 30-day features
+30 days ago (features_lag7 and features_lag30 of the export). role_transition: history compares the two role vectors of
+each window; without a role encoder the plain features carry the same past. cross_window: false drops the 7d/30d ratios.
 --counterparty DIR (with account_features) appends the cp_* columns of DIR/features_cp_<split>.parquet
 (earlymule.features.counterparty) to the row features; the run name gets _cp.
 Run: python -m earlymule.models.tgn --data <export folder> [--config tgn.yaml] [--seed N] [--out DIR] [--max-epochs N]
@@ -172,6 +176,8 @@ class FeatureScaler:
 
 
 WINDOWS = ("1d", "7d", "30d")
+# Window -> days back of its lagged copy; equal to the window length, so the two share no day
+HISTORY = {"7d": 7, "30d": 30}
 
 
 def role_groups(input_names: list[str]) -> tuple[dict[str, list[int]], list[int]]:
@@ -207,6 +213,12 @@ class RoleEncoder(torch.nn.Module):
         self.dim, self.n_rest = dim, len(rest)
         self.last = None  # (r, alpha) of the latest call, read by score_pass for the collapse check
 
+    def encode_past(self, past: torch.Tensor) -> torch.Tensor:
+        """Role vectors of the HISTORY windows in the account's past, by the encoders of today; past [B, sum of the
+        group sizes] in HISTORY order -> [B, len(HISTORY), dim]."""
+        parts = past.split([getattr(self, f"idx_{w}").numel() for w in HISTORY], dim=1)
+        return torch.stack([self.mlps[self.windows.index(w)](p) for w, p in zip(HISTORY, parts)], dim=1)
+
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """x [B, n_inputs] -> (r [B, dim], alpha [B, n_windows], rest [B, n_rest]); the per-window role vectors
         [B, n_windows, dim] of the call stay in self.per_window for the transition encoder."""
@@ -240,6 +252,24 @@ class TransitionEncoder(torch.nn.Module):
         short, long = per_window[:, 0] - per_window[:, 1], per_window[:, 1] - per_window[:, 2]
         parts = [r, short, long] + ([r - r_lag] if self.temporal else [])
         return self.mlp(torch.cat(parts, dim=-1))
+
+
+class HistoryTransition(torch.nn.Module):
+    """Role transition against the account's own past: q = MLP([r ; r^(7)(t) − r^(7)(t − 7) ; r^(30)(t) − r^(30)(t − 30)]).
+
+    Each difference compares one window with the same window before it, in the role space of that window, so it holds no
+    shared day and no change of the attention over the windows (research plan section 14, first definition).
+    """
+    temporal = False
+
+    def __init__(self, dim: int):
+        super().__init__()
+        self.mlp = torch.nn.Sequential(Linear((1 + len(HISTORY)) * dim, dim), torch.nn.ReLU(), Linear(dim, dim), torch.nn.ReLU())
+        self.dim = dim
+
+    def forward(self, r: torch.Tensor, now: torch.Tensor, past: torch.Tensor) -> torch.Tensor:
+        """r [B, dim], now and past [B, len(HISTORY), dim] -> q [B, dim]."""
+        return self.mlp(torch.cat([r, (now - past).flatten(1)], dim=-1))
 
 
 class GatedFusion(torch.nn.Module):
@@ -314,12 +344,12 @@ class TGNAccount(torch.nn.Module):
     def __init__(self, num_nodes: int, deposit: torch.Tensor, dim: int, neighbors: int, device, n_features: int = 0,
                  use_graph: bool = True, role: RoleEncoder | None = None, transition: TransitionEncoder | None = None,
                  fusion: GatedFusion | None = None, senders: str | None = None, sender_slots: int = 16,
-                 sender_window: int = 30, sender_dim: int = 32, sender_pair: bool = True):
+                 sender_window: int = 30, sender_dim: int = 32, sender_pair: bool = True, sender_before: bool = False):
         super().__init__()
         if senders not in (None, "role", "raw", "edge"):
             raise ValueError(f"unknown sender_roles {senders!r}")
-        if senders == "role" and not (transition and not transition.temporal and not fusion):
-            raise ValueError("sender roles need the role and transition encoders, without lag or fusion")
+        if senders == "role" and (not role or fusion or (transition and transition.temporal)):
+            raise ValueError("sender roles need the role encoder, without the 7-day lag of the first model or fusion")
         if senders in ("raw", "edge") and (role or not n_features):
             raise ValueError("raw and edge senders need account features and no role encoder")
         if (transition and not role) or (fusion and not (transition and use_graph)):
@@ -338,9 +368,10 @@ class TGNAccount(torch.nn.Module):
             head_in = (dim if use_graph else 0) + 1 + role.dim + (transition.dim if transition else 0) + role.n_rest
         else:
             head_in = (dim if use_graph else 0) + 1 + n_features
-        self.senders, self.sender_kind, self.sender_pair = None, senders, sender_pair
+        self.senders, self.sender_kind, self.sender_pair, self.sender_before = None, senders, sender_pair, sender_before
+        self.tables = {}  # day -> (nodes, features) of every account with features, read when sender_before is set
         if senders:
-            vec = role.dim + transition.dim + role.n_rest if senders == "role" else 2 * sender_dim
+            vec = role.dim + (transition.dim if transition else 0) + role.n_rest if senders == "role" else 2 * sender_dim
             self.sender_mlp = None if senders == "role" else torch.nn.Sequential(
                 Linear(n_features, vec), torch.nn.ReLU(), Linear(vec, vec), torch.nn.ReLU())
             self.senders = SenderAttention(vec, vec, 2 * sender_dim, sender_window)
@@ -392,13 +423,24 @@ class TGNAccount(torch.nn.Module):
         self.memory.update_state(src, dst, stream.t[rows], stream.msg[rows])
         self.buffer.insert(src, dst)
 
+    def encode_role(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor]:
+        """(r, q or None, inputs outside the windows) of each row; with HistoryTransition x is [x(t) ; past windows]."""
+        past = None
+        if isinstance(self.transition, HistoryTransition):
+            width = sum(getattr(self.role, f"idx_{w}").numel() for w in self.role.windows) + self.role.n_rest
+            x, past = x[:, :width], self.role.encode_past(x[:, width:])
+        r, _, rest = self.role(x)
+        if past is not None:
+            now = self.role.per_window[:, [self.role.windows.index(w) for w in HISTORY]]
+            return r, self.transition(r, now, past), rest
+        return r, self.transition(r, self.role.per_window) if self.transition else None, rest
+
     def describe(self, x: torch.Tensor) -> torch.Tensor:
         """Vector of an account in the sender branch: [r ; q ; inputs outside the windows], the same view of a sender as
         the head has of the scored account, or the MLP of its features."""
         if self.sender_mlp is not None:
             return self.sender_mlp(x)
-        r, _, rest = self.role(x)
-        return torch.cat([r, self.transition(r, self.role.per_window), rest], dim=-1)
+        return torch.cat([p for p in self.encode_role(x) if p is not None], dim=-1)
 
     def read_senders(self, nodes: torch.Tensor, stream: Stream, day: int, table: tuple) -> tuple:
         """Sender vectors, known flags, edge inputs and mask of the latest inflows of each node at the end of `day`.
@@ -411,15 +453,24 @@ class TGNAccount(torch.nn.Module):
         safe = e_id.clamp(min=0)
         age = day - stream.t[safe]
         mask = (e_id >= 0) & (age < self.senders.window)
-        # 2. Rows of the senders in today's table; each sender is encoded once
-        self._row[table[0]] = torch.arange(table[0].numel(), device=nodes.device)
-        row = torch.where(mask, self._row[torch.where(mask, sender, 0)], -1)  # empty slots hold garbage ids
-        self._row[table[0]] = -1
-        known = row >= 0 if self.sender_kind != "edge" else torch.zeros_like(mask)
-        uniq, inverse = torch.unique(row[known], return_inverse=True)
-        vectors = nodes.new_zeros((*row.shape, self.senders.unknown.numel()), dtype=torch.float)
-        if uniq.numel():
-            vectors[known] = self.describe(table[1][uniq])[inverse]
+        # 2. Rows of the senders in today's table, or in the table of the day before each transfer
+        known, vectors = torch.zeros_like(mask), nodes.new_zeros((*mask.shape, self.senders.unknown.numel()), dtype=torch.float)
+        if self.sender_before:
+            paid = stream.t[safe]
+            groups = [(self.tables.get(int(d) - 1), mask & (paid == d)) for d in torch.unique(paid[mask])]
+        else:
+            groups = [(table, mask)]
+        for source, slots in groups:
+            if source is None or self.sender_kind == "edge":
+                continue
+            self._row[source[0]] = torch.arange(source[0].numel(), device=nodes.device)
+            row = torch.where(slots, self._row[torch.where(slots, sender, 0)], -1)  # empty slots hold garbage ids
+            self._row[source[0]] = -1
+            found = row >= 0
+            uniq, inverse = torch.unique(row[found], return_inverse=True)  # each sender is encoded once
+            if uniq.numel():
+                vectors[found] = self.describe(source[1][uniq])[inverse]
+                known |= found
         # 3. The transfer itself: amount, weekday, age, and the pair's history before it
         pair = stream.pair[safe] if self.sender_pair else torch.zeros_like(stream.pair[safe])
         edge = torch.cat([stream.msg[safe], (age / self.senders.window).unsqueeze(-1), pair], dim=-1)
@@ -444,18 +495,19 @@ class TGNAccount(torch.nn.Module):
         else:
             # 2. Role state, then transition, then gated fusion, each step on top of the previous one. With a temporal
             #    transition x is [x(t) ; x(t − δ)]: the lagged role is computed first, so role.last keeps day t
-            r_lag = None
             if self.transition is not None and self.transition.temporal:
                 width = x.shape[1] // 2
                 x, x_lag = x[:, :width], x[:, width:]
                 r_lag = self.role(x_lag)[0]
-            r, _, rest = self.role(x)
-            q = self.transition(r, self.role.per_window, r_lag) if self.transition else None
+                r, _, rest = self.role(x)
+                q = self.transition(r, self.role.per_window, r_lag)
+            else:
+                r, q, rest = self.encode_role(x)
             if self.fusion:
                 parts = [self.fusion(h, r, q), deposit, rest]
             else:
                 parts = [p for p in (h, deposit, r, q, rest) if p is not None]
-            own = torch.cat([r, q, rest], dim=-1) if inflow else None
+            own = torch.cat([p for p in (r, q, rest) if p is not None], dim=-1) if inflow else None
         if inflow:
             parts.append(self.senders(own, *inflow))
         return self.head(torch.cat(parts, dim=-1)).squeeze(-1)
@@ -496,29 +548,35 @@ def read_features(data: Path, split: str, extra: Path | None = None) -> pd.DataF
 
 
 def load_rows(data: Path, split: str, scaler: FeatureScaler | None, device, lag: int = 0,
-              extra: Path | None = None) -> dict[int, tuple]:
+              extra: Path | None = None, history: bool = False) -> dict[int, tuple]:
     """rows_<split> of an export by day, with the scaled row features when a scaler is given.
 
     Args:
         lag: if > 0, the features of the same account `lag` days earlier (features_lag<lag>_<split>) are appended
             after the current ones, scaled by the same scaler, so the model input is [x(t) ; x(t - lag)].
         extra: counterparty folder whose cp_* columns join the current features (not with lag).
+        history: append the inputs of each HISTORY window as they were one window length earlier.
     """
     rows = pd.read_parquet(data / f"rows_{split}.parquet")
     if scaler is None:
         return rows_by_day(rows, device)
     if lag and extra is not None:
         raise ValueError("counterparty features have no lagged copy")
-    names = [f"features_{split}"] + ([f"features_lag{lag}_{split}"] if lag else [])
+    # File -> model inputs to keep (None: all)
+    names = {f"features_{split}": None} | ({f"features_lag{lag}_{split}": None} if lag else {})
+    if history:
+        groups, _ = role_groups(scaler.input_names)
+        names |= {f"features_lag{d}_{split}": groups[w] for w, d in HISTORY.items()}
     parts = []
-    for name in names:
+    for name, keep in names.items():
         current = name == f"features_{split}"
         feats = read_features(data, split, extra) if current else pd.read_parquet(data / f"{name}.parquet")
         # The export writes every feature file in the row order of rows_<split>; check it rather than trust it
         if not (np.array_equal(feats.acct_id.to_numpy(), rows.acct_id.to_numpy())
                 and np.array_equal(feats.snapshot.to_numpy(), rows.snapshot.to_numpy())):
             raise ValueError(f"{name} is not in the row order of rows_{split}")
-        parts.append(scaler.transform(feats))
+        z = scaler.transform(feats)
+        parts.append(z if keep is None else z[:, keep])
     return rows_by_day(rows, device, np.concatenate(parts, axis=1))
 
 
@@ -672,10 +730,15 @@ def main() -> None:
     # Feature scaling from train rows only, as LightGBM fits on train rows only
     scaler = None
     if cfg.get("account_features"):
-        scaler = FeatureScaler(read_features(data, "train", extra).drop(columns=["acct_id", "snapshot"]))
+        feats = read_features(data, "train", extra).drop(columns=["acct_id", "snapshot"])
+        if not cfg.get("cross_window", True):
+            feats = feats.drop(columns=[c for c in feats if "7d_over_30d" in c])
+        scaler = FeatureScaler(feats)
+        del feats
     # Temporal role transition reads the features of each row's account `transition_lag_days` earlier as well
     lag = cfg.get("transition_lag_days", 0)
-    train_rows = load_rows(data, "train", scaler, device, lag, extra)
+    past = cfg.get("history_features", False)
+    train_rows = load_rows(data, "train", scaler, device, lag, extra, past)
     if args.label_fraction is not None:
         kept = kept_mules(pd.read_csv(args.label_cases), args.label_fraction, cfg["seed"])
         train_rows = {d: (n, relabel(lab, acct, kept, args.unlabeled), acct, x)
@@ -693,7 +756,7 @@ def main() -> None:
     # Resolved before training so run_meta records the number used
     if cfg.get("pos_weight") == "balanced":
         cfg["pos_weight"] = round(balanced_pos_weight(train_rows, cfg["train_negative_rate"]), 3)
-    val_rows = load_rows(data, "val", scaler, device, lag, extra)
+    val_rows = load_rows(data, "val", scaler, device, lag, extra, past)
 
     # 2. Train; keep the parameters of the epoch with the best validation PR-AUC
     # Role encoder: the window features enter through one MLP per window and attention over the windows
@@ -701,12 +764,21 @@ def main() -> None:
     if cfg.get("role_encoder"):
         groups, rest = role_groups(scaler.input_names)
         role = RoleEncoder(groups, rest, cfg["role_dim"])
-    transition = TransitionEncoder(cfg["role_dim"], temporal=bool(lag)) if cfg.get("role_transition") else None
+    kind = cfg.get("role_transition")
+    if kind == "history" and not past:
+        raise ValueError("role_transition: history needs history_features")
+    transition = HistoryTransition(cfg["role_dim"]) if kind == "history" else \
+        TransitionEncoder(cfg["role_dim"], temporal=bool(lag)) if kind else None
+    width = scaler.width if scaler else 0
+    if past:
+        groups, _ = role_groups(scaler.input_names)
+        width += sum(len(groups[w]) for w in HISTORY)
     fusion = GatedFusion(cfg["dim"], cfg["role_dim"], cfg["dim"]) if cfg.get("gated_fusion") else None
-    model = TGNAccount(len(nodes), deposit, cfg["dim"], cfg["neighbors"], device, scaler.width if scaler else 0,
+    model = TGNAccount(len(nodes), deposit, cfg["dim"], cfg["neighbors"], device, width,
                        cfg.get("use_graph", True), role, transition, fusion, cfg.get("sender_roles"),
                        cfg.get("sender_slots", 16), cfg.get("sender_window_days", 30), cfg.get("sender_dim", 32),
-                       cfg.get("sender_pair", True))
+                       cfg.get("sender_pair", True), cfg.get("sender_day", "scored") == "before")
+    model.tables = {d: (n, x) for part in (train_rows, val_rows) for d, (n, _, _, x) in part.items()}
     opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
     best, best_epoch, best_state, epochs = -1.0, 0, None, []
     for epoch in range(1, cfg["max_epochs"] + 1):
@@ -727,7 +799,8 @@ def main() -> None:
 
     # 3. Scores of the best epoch for validation and test, from one pass over all days
     model.load_state_dict(best_state)
-    test_rows = load_rows(data, "test", scaler, device, lag, extra)
+    test_rows = load_rows(data, "test", scaler, device, lag, extra, past)
+    model.tables |= {d: (n, x) for d, (n, _, _, x) in test_rows.items()}
     scores = score_pass(model, stream, {"val": val_rows, "test": test_rows}, splits["test"][1])
 
     # 4. Write scores and the run record; evaluation runs locally on these files

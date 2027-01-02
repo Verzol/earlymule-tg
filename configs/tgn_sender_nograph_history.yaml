@@ -1,0 +1,6 @@
+# The same past as tgn_sender_nograph_role_history as plain features, without role encoder: what the information adds.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_nograph_history.yaml [--seed N]
+base: tgn_sender_nograph.yaml
+run_name: tgn_sender_nograph_history
+history_features: true
+cross_window: false

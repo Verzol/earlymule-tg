@@ -1,0 +1,6 @@
+# tgn_sender_nograph_role with each sender described at the end of the day before its transfer, so the transfer to the
+# scored account is not part of the description. Compare with tgn_sender_nograph_role.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_nograph_role_before.yaml [--seed N]
+base: tgn_sender_nograph_role.yaml
+run_name: tgn_sender_nograph_role_before
+sender_day: before

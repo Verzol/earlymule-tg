@@ -474,9 +474,89 @@ def test_train_epoch_with_senders_gives_finite_loss(kind):
 
 
 def test_sender_branch_needs_its_encoders():
-    """Role vectors of senders need the role and transition encoders; plain ones exclude them."""
+    """Role vectors of senders need the role encoder; plain ones exclude it."""
     from earlymule.models.tgn import RoleEncoder
     role = RoleEncoder({"1d": [0], "7d": [1], "30d": [2]}, [3], dim=4)
-    for kwargs in ({"senders": "role"}, {"senders": "role", "role": role}, {"senders": "raw", "role": role}):
+    for kwargs in ({"senders": "role"}, {"senders": "raw", "role": role}):
         with pytest.raises(ValueError):
             TGNAccount(NODES, torch.zeros(NODES), dim=8, neighbors=3, device="cpu", n_features=4, **kwargs)
+
+
+def history_model(**kwargs) -> TGNAccount:
+    """Small model without graph memory: one input per window and one outside, then the past of the 7- and 30-day inputs."""
+    from earlymule.models.tgn import HistoryTransition, RoleEncoder
+    torch.manual_seed(0)
+    role = RoleEncoder({"1d": [0], "7d": [1], "30d": [2]}, [3], dim=4)
+    return TGNAccount(NODES, torch.zeros(NODES), dim=8, neighbors=3, device="cpu", n_features=6, use_graph=False, role=role,
+                      transition=HistoryTransition(4), senders="role", sender_slots=3, sender_window=4, sender_dim=4, **kwargs).eval()
+
+
+def test_history_transition_is_neutral_without_change():
+    """The differences are 0 when a window equals its own past, and each past input moves only its window."""
+    m = history_model()
+    x = torch.tensor([[0.3, -0.5, 0.8, 0.1, -0.5, 0.8]])
+    seen = []
+    m.transition.mlp.register_forward_pre_hook(lambda _, args: seen.append(args[0][0, 4:].detach().clone()))
+    m.encode_role(x)
+    assert torch.allclose(seen[0], torch.zeros(8))
+    for column, part in ((4, slice(0, 4)), (5, slice(4, 8))):
+        y = x.clone()
+        y[0, column] += 3.0
+        m.encode_role(y)
+        other = slice(4, 8) if part.start == 0 else slice(0, 4)
+        assert seen[-1][part].abs().sum() > 0 and seen[-1][other].abs().sum() == 0
+
+
+def test_history_inputs_come_from_the_lagged_files(tmp_path):
+    """load_rows appends the 7-day inputs of the lag-7 file and the 30-day inputs of the lag-30 file."""
+    from earlymule.models.tgn import load_rows
+    keys = pd.DataFrame({"acct_id": [1, 2], "snapshot": [40, 40]})
+    cols = ["n_1d", "n_7d", "n_30d", "days_since"]
+    frame = lambda v: pd.concat([keys, pd.DataFrame(v, columns=cols, dtype="float32")], axis=1)  # noqa: E731
+    now = frame([[1, 2, 3, 4], [2, 4, 9, 1]])
+    frame([[7, 5, 7, 7], [7, 6, 7, 7]]).to_parquet(tmp_path / "features_lag7_val.parquet")
+    frame([[8, 8, 1, 8], [8, 8, 2, 8]]).to_parquet(tmp_path / "features_lag30_val.parquet")
+    now.to_parquet(tmp_path / "features_val.parquet")
+    keys.assign(node=[1, 2], label=[0.0, 1.0]).to_parquet(tmp_path / "rows_val.parquet")
+    scaler = FeatureScaler(now[cols])
+    x = load_rows(tmp_path, "val", scaler, "cpu", history=True)[40][3].numpy()
+    z = lambda j, v: (np.log1p(v) - scaler.mean[j]) / scaler.std[j]  # noqa: E731
+    np.testing.assert_allclose(x[:, :4], scaler.transform(now), rtol=1e-5)
+    np.testing.assert_allclose(x[:, 4:], np.c_[z(1, np.array([5, 6])), z(2, np.array([1, 2]))], rtol=1e-5)
+
+
+def test_sender_before_reads_the_day_before_the_transfer():
+    """Account 0 is paid by 1 on day 4; its day-5 score reads the features of 1 on day 3 and on no other day."""
+    from earlymule.models.tgn import RoleEncoder, TransitionEncoder
+    torch.manual_seed(0)
+    m = TGNAccount(NODES, torch.zeros(NODES), dim=8, neighbors=3, device="cpu", n_features=4, use_graph=False,
+                   role=RoleEncoder({"1d": [0], "7d": [1], "30d": [2]}, [3], dim=4), transition=TransitionEncoder(4), senders="role",
+                   sender_slots=3, sender_window=4, sender_dim=4, sender_before=True).eval()
+    e = pd.DataFrame({"src": [1, 4], "dst": [0, 5], "day": [4, 5], "log_amount": [1.0, 2.0], "dow": [4, 5]})
+    rows, x = sender_rows()
+
+    def score(v):
+        days = rows_by_day(rows, "cpu", v)
+        m.tables = {d: (n, f) for d, (n, _, _, f) in days.items()}
+        return score_pass(m, Stream(e, 5, "cpu"), {"s": days}, 5)["s"].score[5 * NODES]
+    base = score(x)
+    for day, moves in [(2, False), (3, True), (4, False), (5, False)]:
+        v = x.copy()
+        v[day * NODES + 1] += 2.0
+        assert (abs(score(v) - base) > 1e-6) == moves, day
+    m.tables = {}
+
+
+def test_roles_of_senders_work_without_transition():
+    """Role vectors alone describe the account and its senders, and training runs."""
+    from earlymule.models.tgn import RoleEncoder
+    torch.manual_seed(0)
+    m = TGNAccount(NODES, torch.zeros(NODES), dim=8, neighbors=3, device="cpu", n_features=4, use_graph=False,
+                   role=RoleEncoder({"1d": [0], "7d": [1], "30d": [2]}, [3], dim=4), senders="role", sender_slots=3, sender_window=4,
+                   sender_dim=4)
+    rows, x = sender_rows(9, range(1, 6))
+    rows = rows.assign(label=(rows.acct_id == 2).astype(float))
+    cfg = {"link_weight": 1.0, "train_negative_rate": 1.0}
+    loss = train_epoch(m, Stream(events(), 8, "cpu"), rows_by_day(rows, "cpu", x), 8, cfg, torch.optim.Adam(m.parameters(), lr=1e-2),
+                       np.random.default_rng(0), torch.Generator().manual_seed(0))
+    assert np.isfinite(loss) and loss > 0

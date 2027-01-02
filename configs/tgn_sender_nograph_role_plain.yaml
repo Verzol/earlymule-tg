@@ -1,0 +1,7 @@
+# The model that reads the senders, roles without any transition and without the 7d/30d ratios: the reference of the two
+# history variants.
+# Run: python -m earlymule.models.tgn --data <export folder> --config tgn_sender_nograph_role_plain.yaml [--seed N]
+base: tgn_sender_nograph_role.yaml
+run_name: tgn_sender_nograph_role_plain
+role_transition: false
+cross_window: false

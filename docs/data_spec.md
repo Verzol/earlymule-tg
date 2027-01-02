@@ -256,3 +256,16 @@ Dwell (0–2 days per transfer) is not changed: longer waits would give a model 
 **Implementation.** First in AMLSim: changes 1 and 2 in the generator and as a new normal model, 3a and 3b in `alertPatterns.csv` and `LayeredMuleTypology`, 4a and 4b in the generator, each marked `EarlyMule-TG:` and logged in `AMLSim/EARLYMULE-TG.md`. Timebox: 5 sessions. If it overruns, the changes are applied by a Python injector on the AMLSim output instead. That breaks the balance log, so the transfer-time task does not run on these data, and the thesis says so.
 
 **Runs.** The core model set with three seeds on each level; 5% and 25% of labelled cases on the moderate level. All comparisons on these data are descriptive (protocol section 12, item 7).
+
+## 13. Irregular payment schedule (2027-01-02)
+
+**Summary.** The two harder levels with one more change: recurring normal payments no longer come exactly every 7 days. The reason, found after the third confirmation round, is in `reports/schedule_regularity.md`: on a fixed schedule the payment to a mule shows in the sender's own weekly count.
+
+| Item | Value |
+|---|---|
+| Datasets | `80K-irregular-moderate`, `80K-irregular-hard`: section 12 levels, same seed and cases, for development |
+| Change | Gaps between the payments of a recurring normal model follow a Weibull distribution with a mean of 7 days and shape 0.75 (`schedule_shape`, `AMLSim/EARLYMULE-TG.md` section 10) |
+| Unchanged | Population, partners, amounts, redirected share, pass-through groups, laundering cases, splits, label |
+| Targets | The targets of section 12 within 20% of the level with the fixed schedule, measured before any model |
+| Regularity | At most half of the weeks with the account's usual number of payments; ROC-AUC of the off-schedule count below 0.6 (`analysis.schedule_regularity`) |
+| Export | Finished mules stay in the train rows without a label; lagged features for 7 and 30 days |

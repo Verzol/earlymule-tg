@@ -1,0 +1,28 @@
+{
+ "dataset": "80K-harder-moderate-g9",
+ "transfers": 1914437,
+ "1_new_partner_share": 0.389,
+ "2_pass_through_accounts": 1000,
+ "2_pass_through_episodes": 16117,
+ "2_pass_through_forwarded_q": [
+  0.712,
+  0.825,
+  0.937
+ ],
+ "2_pass_through_wait_days_q": [
+  0.0,
+  0.0,
+  2.0
+ ],
+ "3a_mule_forwarded_q": [
+  0.614,
+  0.768,
+  0.927
+ ],
+ "3b_median_amount_illicit": 494.2,
+ "3b_median_amount_normal": 550.0,
+ "4a_known_upstream_share": 0.36,
+ "4b_reused_mule_share": 0.094,
+ "layered_mules": 710,
+ "layered_mule_cases": 777
+}

@@ -25,7 +25,7 @@ def test_regular_from_day_matches_n_tx_hist():
 
 
 def test_export_tables():
-    """Dense node index, all events, train without unlabelled rows, finished mules kept in val, no test labels."""
+    """Dense node index, all events, finished mules kept without a label in train and val, no test labels."""
     tx = random_tx(accounts=6, days=20)
     accounts = pd.DataFrame({"initial_deposit": np.arange(6.0)}, index=pd.Index(range(1, 7), name="acct_id"))
     # Mule 1 is active on days 3-5 (train), mule 2 on days 12-14 (val) and finished from day 15
@@ -37,7 +37,9 @@ def test_export_tables():
     assert len(out["events"]) == len(tx) and out["nodes"].node.tolist() == list(range(6))
     assert out["events"].dow.iloc[0] == (6 + tx.day.iloc[0]) % 7  # 2017-01-01 was a Sunday
     train, val, test = out["rows_train"], out["rows_val"], out["rows_test"]
-    assert train.snapshot.between(1, 11).all() and train.label.notna().all()
+    assert train.snapshot.between(1, 11).all()
+    # Mule 1 finishes on day 5: its later train rows stay, unlabelled, and no other account loses a label
+    assert set(train[train.label.isna()].acct_id) == {1} and train[train.label.isna()].snapshot.min() == 6
     assert set(train[train.label.eq(1)].snapshot[train.acct_id.eq(1)]) <= {3, 4, 5}
     assert val[val.acct_id.eq(2) & val.snapshot.eq(15)].label.isna().all()
     assert "label" not in test.columns and test.snapshot.between(16, 19).all()

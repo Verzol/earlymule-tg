@@ -1,0 +1,12 @@
+{
+ "dataset": "80K-earlymule-mule",
+ "senders": 14251,
+ "payments_a_week": 1.0,
+ "weeks_with_usual_count": 0.996,
+ "weekly_count_variation": 0.0,
+ "gap_variation": 0.0,
+ "payments_to_mules": 749,
+ "normal_payments": 20000,
+ "auc_with_own_payment": 0.998,
+ "auc_without_own_payment": 0.813
+}

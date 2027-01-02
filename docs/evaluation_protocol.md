@@ -532,3 +532,27 @@ A comparison that is better on one level only is reported for that level only.
 **Descriptive, outside the family.** The same models on the test days of the main, moderate and hard datasets, evaluated after the confirmation is read. The variants without the sender's description and without pair history stay on the validation days above.
 
 **Lost runs.** A run lost to memory or to the session limit is rerun at the same commit and seed. If a draw is incomplete on 2027-01-10, the comparisons use the complete draws and the missing draw is reported as a deviation.
+
+**Results (2027-01-02).** `python -m earlymule.evaluation.confirmatory --round 3`, run once after all 168 runs were imported (10,000 resamples, seed 0; 945 counted mules on the moderate level, 585 on the hard level). All runs at `8cf33a7` on Kaggle CPU, three seeds. Detection before forwarding at K = 10, points:
+
+| Comparison | Moderate: difference [95%], Holm p | Verdict | Hard: difference [95%], Holm p | Verdict |
+|---|---|---|---|---|
+| 1. New model − previous EarlyMule-TG | +34.7 [+31.3, +38.0], < 0.001 | **Better** (5/5) | +24.7 [+21.0, +28.6], < 0.001 | **Better** (3/3) |
+| 2. New model − LightGBM | +40.4 [+37.0, +43.6], < 0.001 | **Better** (5/5) | +19.7 [+15.2, +24.0], < 0.001 | **Better** (3/3) |
+| 3. New model − LightGBM with counterparty features | +28.4 [+24.7, +32.0], < 0.001 | **Better** (5/5) | +18.3 [+13.9, +22.7], < 0.001 | **Better** (3/3) |
+| 4. New model − the same without roles | +0.6 [−1.3, +2.5], 0.54 | **Not shown** | +3.7 [+1.1, +6.2], 0.008 | **Better** (3/3) |
+| 5. New model − LightGBM, 5% of cases | +13.1 [+11.3, +14.8], < 0.001 | **Better** (5/5) | +4.3 [+2.7, +6.0], < 0.001 | **Better** (3/3) |
+
+| Share of counted mules, test days (moderate / hard) | Before forwarding | Too late | Never | Alert precision |
+|---|---:|---:|---:|---:|
+| New model | 60.1% / 34.4% | 19.5% / 21.1% | 20.4% / 44.6% | 11.6% / 9.0% |
+| New model without roles | 59.5% / 30.7% | 19.7% / 24.7% | 20.8% / 44.7% | 11.5% / 9.0% |
+| Previous EarlyMule-TG | 25.3% / 9.6% | 47.4% / 45.3% | 27.3% / 45.1% | 10.3% / 8.8% |
+| LightGBM | 19.7% / 14.7% | 63.0% / 43.8% | 17.3% / 41.5% | 11.9% / 9.5% |
+| LightGBM with counterparty features | 31.7% / 16.1% | 49.7% / 42.3% | 18.6% / 41.6% | 11.6% / 9.5% |
+| New model, 5% of cases | 21.2% / 9.7% | 36.1% / 25.1% | 42.6% / 65.1% | 8.2% / 5.4% |
+| LightGBM, 5% of cases | 8.2% / 5.4% | 51.3% / 30.6% | 40.5% / 64.0% | 8.3% / 5.5% |
+
+- **Price of early alerts:** by completion the new model catches fewer mules than LightGBM: −3.1 points [−5.6, −0.6] on the moderate level, −3.0 [−7.2, +1.1] on the hard level.
+- **Early stopping:** two runs of the previous model kept an early epoch (g15 seed 0 at epoch 3, g12 seed 2 at epoch 4) and stand as pre-registered.
+- **Limit found afterwards:** normal accounts of the simulator pay on an exact weekly schedule, so the payment to a mule shows in the sender's own counts. Comparisons 1 to 3 and 5 depend on reading the senders and may be larger than on less regular data (`reports/schedule_regularity.md`). The verdicts stand for this data; the models are compared again on data with an irregular schedule (data spec section 13).

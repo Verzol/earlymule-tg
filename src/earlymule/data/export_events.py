@@ -1,13 +1,13 @@
 """Export the transfer stream and the rows to score as a Kaggle Dataset folder for the temporal graph models.
 
 Kaggle only trains and scores; evaluation runs locally on the returned scores, so test labels are not exported.
-Rows follow the daily scoring run (configs/daily.yaml): regular accounts, train from day min_history_days,
-validation and test every day with finished mules kept unlabelled. features_<split> holds the LightGBM
-point-in-time features of each row, in the same row order; features_lag7_<split> holds the same features of the
-same account LAG_DAYS earlier (day t - 7), for the temporal role transition r(t) - r(t - 7).
+Rows follow the daily scoring run (configs/daily.yaml): regular accounts, train from day min_history_days, every day
+with finished mules kept unlabelled. features_<split> holds the LightGBM point-in-time features of each row, in the
+same row order; features_lag<d>_<split> holds the same features of the same account d days earlier (LAG_DAYS), for
+the temporal role transition r(t) - r(t - d).
 Run: python -m earlymule.data.export_events [--dataset 80K-earlymule-mule]
 Writes data/processed/kaggle/<dataset>/: events, nodes, rows_{train,val,test}.parquet,
-features_{train,val,test}.parquet, features_lag7_{train,val,test}.parquet, manifest.json, dataset-metadata.json. Upload: kaggle datasets create -p <folder>; later: kaggle datasets version -p <folder> -m "..."
+features_{train,val,test}.parquet, features_lag{7,30}_{train,val,test}.parquet, manifest.json, dataset-metadata.json. Upload: kaggle datasets create -p <folder>; later: kaggle datasets version -p <folder> -m "..."
 """
 
 from __future__ import annotations
@@ -28,8 +28,9 @@ from earlymule.experiment_log import git_state
 from earlymule.features.point_in_time import snapshot_features
 from earlymule.models.tabular import load_config, load_inputs
 
-# Days between a row and its lagged features (research plan section 14: Δr = r(t) − r(t − δ), δ = one week)
-LAG_DAYS = 7
+# Days between a row and its lagged features (research plan section 14: Δr = r(t) − r(t − δ)); each lag equals a window
+# length, so a window and its lagged copy share no day
+LAG_DAYS = (7, 30)
 
 
 def regular_from_day(tx: pd.DataFrame, min_tx: int) -> pd.Series:
@@ -110,7 +111,9 @@ def build_export(inputs: dict, base_date: pd.Timestamp, cfg: dict) -> dict[str, 
     label_fn = lambda t: active_labels(onset, completion, accounts.index, t)  # noqa: E731
     regular = regular_from_day(tx, cfg["regular_min_tx"])
     s = {x.name: x for x in chronological_splits(cfg["total_days"], tuple(cfg["split_fractions"]))}
-    rows = {"train": split_rows(label_fn, regular, range(cfg["min_history_days"], s["train"].last_day + 1), False),
+    # Finished mules stay in the train rows without a label: the losses skip them, and a model that looks up the senders
+    # of an account finds them as in validation and test (before 2027-01-02 they were missing from train only)
+    rows = {"train": split_rows(label_fn, regular, range(cfg["min_history_days"], s["train"].last_day + 1), True),
             "val": split_rows(label_fn, regular, range(s["val"].first_day, s["val"].last_day + 1), True),
             # Test labels stay local: Kaggle cannot use them even by mistake
             "test": split_rows(label_fn, regular, range(s["test"].first_day, s["test"].last_day + 1),
@@ -121,7 +124,8 @@ def build_export(inputs: dict, base_date: pd.Timestamp, cfg: dict) -> dict[str, 
     for name, r in rows.items():
         tables[f"rows_{name}"] = r.assign(node=node_of.reindex(r.acct_id).to_numpy())
         tables[f"features_{name}"] = row_features(inputs, r, cfg)
-        tables[f"features_lag{LAG_DAYS}_{name}"] = row_features(inputs, r, cfg, lag=LAG_DAYS)
+        for lag in LAG_DAYS:
+            tables[f"features_lag{lag}_{name}"] = row_features(inputs, r, cfg, lag=lag)
     for t in tables.values():
         check_feature_columns([c for c in t.columns if c != "acct_id"])
     return tables
